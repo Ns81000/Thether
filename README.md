@@ -28,7 +28,9 @@ Check your PC from mobile data, lock it if you stepped away, or request a restar
 
 ## Get started
 
-**3.0.0 candidate · public downloads pending.** The links below are reserved for the owner's release. Check the [release notes](RELEASE-NOTES.md) and [physical checks](docs/Acceptance.md) before relying on Tether.
+**[Download Tether 3.0.0](https://github.com/Ns81000/Thether/releases/tag/v3.0.0)** · [Website and screenshot gallery](https://ns81000.github.io/Thether/) · [All versions](https://github.com/Ns81000/Thether/releases)
+
+This is a validation candidate. Check the [release notes](RELEASE-NOTES.md) and [physical checks](docs/Acceptance.md) before relying on Tether.
 
 [Windows installer](https://github.com/Ns81000/Thether/releases/download/v3.0.0/Tether-Setup.exe) · [Android APK](https://github.com/Ns81000/Thether/releases/download/v3.0.0/Tether.apk) · [SHA-256](https://github.com/Ns81000/Thether/releases/download/v3.0.0/SHA256SUMS) · [Android signer](https://github.com/Ns81000/Thether/releases/download/v3.0.0/SIGNER.txt) · [Installers and guide](https://github.com/Ns81000/Thether/releases/download/v3.0.0/Tether-3.0.0-Installers.zip)
 
@@ -45,7 +47,7 @@ You need a Windows 11 x64 PC you administer, an Android 11 or later phone with a
 
 ### Optional PowerShell download for Windows 11
 
-After publication, copy the whole block into Windows PowerShell. It verifies the download and prints the path. You choose when to open the file. A checksum from the same release detects corruption. Check the publisher and compare with a separately trusted digest if available.
+Copy the whole block into Windows PowerShell. It verifies the download and prints the path. You choose when to open the file. A checksum from the same release detects corruption. Check the publisher and compare with a separately trusted digest if available.
 
 ```powershell
 & {
