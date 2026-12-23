@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.0 · candidate
+
+- Simplified both dashboards with a shared T mark, a blue wave that responds to activity, and light and dark themes.
+- Added encrypted device labels with generic names for older peers. The phone model is cleared on disconnect.
+- Replaced the large control illustrations with scalable line icons, a prominent Lock PC action and hold progress on each power row.
+
 ## 2.1.0 · candidate
 
 - Android now shows a tactile remote with a live activity light, physical key feedback, shutter and hold dials.

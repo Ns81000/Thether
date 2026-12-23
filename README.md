@@ -18,16 +18,19 @@ Check your PC from mobile data, lock it if you stepped away, or request a restar
 *Simulated screens rendered by the Android app with synthetic data. Screen protection stays enabled on your phone.*
 
 <p align="center">
-  <img src="docs/screens/connected.png" width="640" alt="Windows showing a connected phone, the pause switch and the Photos control">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screens/connected-dark.png">
+    <img src="docs/screens/connected.png" width="640" alt="Windows showing a connected phone, Pause connection and Camera access">
+  </picture>
 </p>
 
-The cable links the controls visually. The actual connection runs over the internet. The Windows view above uses a synthetic connection on Wine.
+*Windows management view rendered in Wine with a simulated phone. The PC name and phone model travel over the encrypted connection.*
 
 ## Get started
 
-**2.1.0 candidate · public downloads pending.** The links below are reserved for the owner's release. Check the [release notes](RELEASE-NOTES.md) and [physical checks](docs/Acceptance.md) before relying on Tether.
+**3.0.0 candidate · public downloads pending.** The links below are reserved for the owner's release. Check the [release notes](RELEASE-NOTES.md) and [physical checks](docs/Acceptance.md) before relying on Tether.
 
-[Windows installer](https://github.com/Ns81000/Thether/releases/download/v2.1.0/Tether-Setup.exe) · [Android APK](https://github.com/Ns81000/Thether/releases/download/v2.1.0/Tether.apk) · [SHA-256](https://github.com/Ns81000/Thether/releases/download/v2.1.0/SHA256SUMS) · [Android signer](https://github.com/Ns81000/Thether/releases/download/v2.1.0/SIGNER.txt) · [Installers and guide](https://github.com/Ns81000/Thether/releases/download/v2.1.0/Tether-2.1.0-Installers.zip)
+[Windows installer](https://github.com/Ns81000/Thether/releases/download/v3.0.0/Tether-Setup.exe) · [Android APK](https://github.com/Ns81000/Thether/releases/download/v3.0.0/Tether.apk) · [SHA-256](https://github.com/Ns81000/Thether/releases/download/v3.0.0/SHA256SUMS) · [Android signer](https://github.com/Ns81000/Thether/releases/download/v3.0.0/SIGNER.txt) · [Installers and guide](https://github.com/Ns81000/Thether/releases/download/v3.0.0/Tether-3.0.0-Installers.zip)
 
 You need a Windows 11 x64 PC you administer, an Android 11 or later phone with a camera and secure screen lock, internet on both devices, and your own Cloudflare Free account with workers.dev enabled. No router changes or developer tools are required to install.
 
@@ -36,7 +39,7 @@ You need a Windows 11 x64 PC you administer, an Android 11 or later phone with a
 3. Install **Tether.apk** on the phone. Open **Tether → Pair phone** on Windows. Scan in Tether, check all eight characters and confirm on the PC. Authenticate on the phone.
 4. Choose whether to allow photos on the PC. Try mobile data. Tap the uptime display to refresh. [See setup screens, recovery and removal](docs/Start.md).
 
-**Upgrading from 1.0 or 2.0?** Run the new Windows installer first, restart, then update Android using the same signer. Keep the existing pairing and relay. No new cloud token is needed for an in-place upgrade.
+**Upgrading from 1.x or 2.x?** Run the new Windows installer first, restart, then update Android using the same signer. Keep the existing pairing and relay. No new cloud token is needed for an in-place upgrade.
 
 **Power actions can discard unsaved work.** Hold Restart or Shut Down for two seconds. The dialog offers immediate force with fresh authentication, a normal Windows request, or Cancel. A disconnected PC may still be running.
 
@@ -47,7 +50,7 @@ After publication, copy the whole block into Windows PowerShell. It verifies the
 ```powershell
 & {
   $ErrorActionPreference = 'Stop'
-  $base = 'https://github.com/Ns81000/Thether/releases/download/v2.1.0'
+  $base = 'https://github.com/Ns81000/Thether/releases/download/v3.0.0'
   $dir = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
   New-Item -ItemType Directory -Path $dir | Out-Null
   $file = Join-Path $dir 'Tether-Setup.exe'
@@ -74,6 +77,6 @@ The PC must be awake and online. Status and power can work before sign-in. Lock 
 
 ## Build and contribute
 
-[Architecture and build](docs/Build.md) · [Test boundaries](docs/Tests.md) · [Changelog](CHANGELOG.md) · [MIT License](LICENSE) · [Dependencies and rights](THIRD_PARTY.md) · [Source archive, pending](https://github.com/Ns81000/Thether/releases/download/v2.1.0/Tether-2.1.0-Source.zip)
+[Architecture and build](docs/Build.md) · [Test boundaries](docs/Tests.md) · [Changelog](CHANGELOG.md) · [MIT License](LICENSE) · [Dependencies and rights](THIRD_PARTY.md) · [Source archive, pending](https://github.com/Ns81000/Thether/releases/download/v3.0.0/Tether-3.0.0-Source.zip)
 
 For a bug, include versions, expected and observed behavior, and the shortest safe reproduction. Remove device details and account data. Follow [security reporting guidance](SECURITY.md) for sensitive issues.

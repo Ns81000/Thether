@@ -79,6 +79,8 @@ class IntegrationTest {
             assertEquals(0, status.getInt("captures"))
             assertTrue(reconnected.command("scan"))
             assertEquals(camera, take().getString("selected"))
+            assertTrue(reconnected.command("status", "Pixel 8"))
+            assertTrue(take().has("uptime"))
             assertTrue(reconnected.command("lock"))
             assertTrue(take().getBoolean("accepted"))
             assertTrue(reconnected.command("capture", missing))

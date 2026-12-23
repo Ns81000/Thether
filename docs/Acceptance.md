@@ -12,8 +12,8 @@ Allow additional time for sleep/resume, network changes, reboot before sign-in, 
 
 ## Extended checks before relying on the candidate
 
-- Check the setup and management windows at 100%, 125%, 150% and 200% scaling, including moving between monitors. Check the sharpness of the logo, keyboard focus, connected and paused indicators, local Photos switch and the QR code.
-- Try large text, TalkBack and reduced motion. Release each power dial early, interrupt it by backgrounding the app and confirm no request is sent. Check that a completed hold opens a dialog. Cancel and confirm the PC stays on.
+- Check the setup and management windows at 100%, 125%, 150% and 200% scaling, including moving between monitors. Check the sharpness of the logo, keyboard focus, connected and paused indicators, local Camera access switch and the QR code.
+- Switch both systems between light and dark themes. Check that device names update after connecting and the Android lock screen hides the PC name. Try large text, TalkBack and reduced motion. Release each power row early, interrupt it by backgrounding the app and confirm no request is sent. Check that a completed hold opens a dialog. Cancel and confirm the PC stays on.
 
 Record pass, fail or pending with versions and conditions. Keep identifying details private.
 

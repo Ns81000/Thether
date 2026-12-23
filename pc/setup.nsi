@@ -14,10 +14,10 @@ OutFile "Tether-Setup.exe"
 InstallDir "$PROGRAMFILES64\Tether"
 SetCompressor /SOLID lzma
 ShowInstDetails show
-VIProductVersion 2.1.0.0
+VIProductVersion 3.0.0.0
 VIAddVersionKey "ProductName" "Tether"
 VIAddVersionKey "FileDescription" "Tether for Windows 11"
-VIAddVersionKey "FileVersion" "2.1.0"
+VIAddVersionKey "FileVersion" "3.0.0"
 VIAddVersionKey "LegalCopyright" "Tether"
 !define MUI_WELCOMEFINISHPAGE_BITMAP "welcome.bmp"
 !define MUI_WELCOMEPAGE_TITLE "Connect your PC to Tether"
@@ -115,7 +115,7 @@ Section "Tether"
  ${EndIf}
  WriteUninstaller "$INSTDIR\Uninstall.exe"
  WriteRegStr HKLM "${Key}" "DisplayName" "Tether"
- WriteRegStr HKLM "${Key}" "DisplayVersion" "2.1.0"
+ WriteRegStr HKLM "${Key}" "DisplayVersion" "3.0.0"
  WriteRegStr HKLM "${Key}" "InstallLocation" "$INSTDIR"
  WriteRegStr HKLM "${Key}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Run" "TetherPC" '"$INSTDIR\Tether.exe" session'

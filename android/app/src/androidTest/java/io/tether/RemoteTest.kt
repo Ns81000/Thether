@@ -97,6 +97,7 @@ class RemoteTest {
             a.cameras = listOf(Lens("1fcc", "Desk camera"))
             a.selected = "1fcc"
             a.battery = "84% · Charging"
+            a.pcName = "Studio PC"
             a.uptime = 32678
         }
         for (night in listOf(false, true)) {

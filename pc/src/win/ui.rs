@@ -10,6 +10,8 @@ use windows_sys::Win32::{
     },
 };
 thread_local! {
+ static DARK:Cell<bool>=const{Cell::new(false)};
+ static MODEL_FONT:Cell<HFONT>=const{Cell::new(null_mut())};
  static STATUS_FONT:Cell<HFONT>=const{Cell::new(null_mut())};
  static PULSE:Cell<Option<Instant>>=const{Cell::new(None)};
  static HOVER:Cell<HWND>=const{Cell::new(null_mut())};
@@ -112,7 +114,22 @@ fn tick(h: HWND, c: &Config) {
         "Pause connection"
     };
     label(h, 20, pause);
-    label(h, 30, pause);
+    let model = if paired {
+        fs::read_to_string(path("phone")).unwrap_or_default()
+    } else {
+        String::new()
+    };
+    label(
+        h,
+        30,
+        if !paired {
+            "None"
+        } else if model.is_empty() {
+            "Android phone"
+        } else {
+            &model
+        },
+    );
     label(
         h,
         21,
@@ -140,7 +157,7 @@ fn tick(h: HWND, c: &Config) {
     let heartbeat = CONTACT.replace(contact) != contact;
     unsafe {
         if visible || !INIT.replace(true) {
-            for id in [20, 21, 22, 23, 30, 32] {
+            for id in [12, 20, 21, 22, 23, 30, 32] {
                 ShowWindow(GetDlgItem(h, id), if pairing { SW_HIDE } else { SW_SHOW });
             }
             for id in [24, 25, 26, 27] {
@@ -281,26 +298,61 @@ fn manage(h: HWND, id: i32) -> Result<()> {
     tick(h, &c);
     Ok(())
 }
-// Windows COLORREF values are BGR. Match the backing material of the atlas.
-const PAPER: u32 = 0xedf0f4;
-const INK: u32 = 0x3d1e11;
-const GREEN: u32 = 0x92cd0a;
-const GRAY: u32 = 0x938f8d;
-
-fn brush(dc: HDC) -> HBRUSH {
+// Use RGB for the ribbon bitmap and convert to Windows COLORREF for GDI.
+fn bgr(rgb: u32) -> u32 {
+    rgb.swap_bytes() >> 8
+}
+fn tone(day: u32, night: u32) -> u32 {
+    if DARK.get() { night } else { day }
+}
+fn paper() -> u32 {
+    tone(0xffffff, 0x121417)
+}
+fn ink() -> u32 {
+    tone(0x101318, 0xf7f8ff)
+}
+fn blue() -> u32 {
+    tone(0x103ff2, 0x98b6ff)
+}
+fn theme(h: HWND) {
+    use windows_sys::Win32::{Graphics::Dwm::*, System::Registry::*};
     unsafe {
-        SetDCBrushColor(dc, PAPER);
+        let mut light = 1u32;
+        let mut bytes = 4;
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            w(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize").as_ptr(),
+            w("AppsUseLightTheme").as_ptr(),
+            RRF_RT_REG_DWORD,
+            null_mut(),
+            (&mut light as *mut u32).cast(),
+            &mut bytes,
+        );
+        DARK.set(light == 0);
+        let dark = i32::from(DARK.get());
+        DwmSetWindowAttribute(
+            h,
+            DWMWA_USE_IMMERSIVE_DARK_MODE as _,
+            (&dark as *const i32).cast(),
+            4,
+        );
+        RedrawWindow(h, null(), null_mut(), RDW_INVALIDATE | RDW_ALLCHILDREN);
+    }
+}
+fn brush(dc: HDC, color: u32) -> HBRUSH {
+    unsafe {
+        SetDCBrushColor(dc, bgr(color));
         GetStockObject(DC_BRUSH)
     }
 }
-fn font(dc: HDC, height: i32, bold: bool, color: u32) -> HFONT {
+fn face(height: i32, weight: i32) -> HFONT {
     unsafe {
-        let f = CreateFontW(
+        CreateFontW(
             -height,
             0,
             0,
             0,
-            if bold { 650 } else { 500 },
+            weight,
             0,
             0,
             0,
@@ -310,156 +362,271 @@ fn font(dc: HDC, height: i32, bold: bool, color: u32) -> HFONT {
             CLEARTYPE_QUALITY as _,
             0,
             w("Segoe UI").as_ptr(),
-        );
-        SelectObject(dc, f);
-        SetTextColor(dc, color);
-        SetBkMode(dc, TRANSPARENT as _);
-        f
+        )
     }
 }
-fn sprite(dc: HDC, id: usize, dest: RECT, src: (i32, i32, i32, i32)) {
+fn title(dc: HDC, mut area: RECT, text: &str, size: i32, weight: i32, color: u32, align: u32) {
     unsafe {
-        let bmp = LoadBitmapW(GetModuleHandleW(null()), id as _);
-        if bmp.is_null() {
-            return;
-        }
-        let tmp = CreateCompatibleDC(dc);
-        let old = SelectObject(tmp, bmp);
-        let (x, y, width, height) = src;
-        SetStretchBltMode(dc, HALFTONE);
-        SetBrushOrgEx(dc, 0, 0, null_mut());
-        StretchBlt(
+        let saved = SaveDC(dc);
+        let f = face(size, weight);
+        SelectObject(dc, f);
+        SetTextColor(dc, bgr(color));
+        SetBkMode(dc, TRANSPARENT as _);
+        DrawTextW(
             dc,
-            dest.left,
-            dest.top,
-            dest.right - dest.left,
-            dest.bottom - dest.top,
-            tmp,
-            x,
-            y,
-            width,
-            height,
-            SRCCOPY,
+            w(text).as_ptr(),
+            -1,
+            &mut area,
+            align | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX,
         );
-        SelectObject(tmp, old);
-        DeleteDC(tmp);
-        DeleteObject(bmp);
+        RestoreDC(dc, saved);
+        DeleteObject(f);
     }
 }
-fn lamp(dc: HDC, x: i32, y: i32, r: i32, color: u32) {
+fn rect(left: i32, top: i32, right: i32, bottom: i32) -> RECT {
+    RECT {
+        left,
+        top,
+        right,
+        bottom,
+    }
+}
+fn rounded(dc: HDC, r: RECT, diameter: i32, color: u32) {
     unsafe {
         let saved = SaveDC(dc);
         SelectObject(dc, GetStockObject(NULL_PEN));
-        SelectObject(dc, GetStockObject(DC_BRUSH));
-        for (a, c) in [(r + 1, 0xa39990), (r, color), (r / 3, 0xffffff)] {
-            SetDCBrushColor(dc, c);
-            Ellipse(dc, x - a, y - a, x + a + 1, y + a + 1);
-        }
+        SelectObject(dc, brush(dc, color));
+        RoundRect(dc, r.left, r.top, r.right, r.bottom, diameter, diameter);
         RestoreDC(dc, saved);
+    }
+}
+// Antialias the fine lines at the monitor's actual pixel density.
+fn ribbon(dc: HDC, r: RECT) {
+    use std::f32::consts::PI;
+    let width = r.right - r.left;
+    let height = r.bottom - r.top;
+    if width < 2 || height < 2 {
+        return;
+    }
+    let mut pixels = vec![paper(); (width * height) as usize];
+    let pulse = PULSE.get().map_or(0., |t| {
+        (PI * (t.elapsed().as_secs_f32() / 0.72).min(1.)).sin()
+    });
+    let radius = 0.5 + width as f32 / 1150.;
+    for x in 0..width {
+        let t = x as f32 / (width - 1) as f32;
+        let center = 0.78 - 0.50 * t + 0.10 * (2.6 * PI * t + 0.7).sin() - 0.10 * t.powi(3);
+        let spread = 0.45 * (1.55 * PI * t + 0.24 * pulse).sin();
+        let opacity = (t * 1.5).min(1.) * (0.48 + 0.27 * pulse) * (1. - (t - 0.77).max(0.) * 2.6);
+        for i in 0..24 {
+            let y = (center + (i as f32 / 23. - 0.5) * spread) * height as f32;
+            let reach = radius.ceil() as i32;
+            for row in (y as i32 - reach).max(0)..=(y as i32 + reach).min(height - 1) {
+                let p = &mut pixels[(row * width + x) as usize];
+                let alpha =
+                    (opacity * (radius - (row as f32 - y).abs()).clamp(0., 1.) * 255.) as u32;
+                let mix = |shift: u32| {
+                    (((*p >> shift & 255) * (255 - alpha) + (blue() >> shift & 255) * alpha) / 255)
+                        << shift
+                };
+                *p = mix(16) | mix(8) | mix(0);
+            }
+        }
+    }
+    let mut info = BITMAPINFO::default();
+    info.bmiHeader = BITMAPINFOHEADER {
+        biSize: size_of::<BITMAPINFOHEADER>() as u32,
+        biWidth: width,
+        biHeight: -height,
+        biPlanes: 1,
+        biBitCount: 32,
+        ..Default::default()
+    };
+    unsafe {
+        SetDIBitsToDevice(
+            dc,
+            r.left,
+            r.top,
+            width as _,
+            height as _,
+            0,
+            0,
+            0,
+            height as _,
+            pixels.as_ptr().cast(),
+            &info,
+            DIB_RGB_COLORS,
+        );
     }
 }
 fn header(h: HWND, setup: bool) {
     unsafe {
         let mut ps = PAINTSTRUCT::default();
-        let target = BeginPaint(h, &mut ps);
-        let mut area = RECT::default();
-        GetClientRect(h, &mut area);
-        let (width, height) = (area.right, area.bottom);
-        let dc = CreateCompatibleDC(target);
-        let buffer = CreateCompatibleBitmap(target, width, height);
-        let old = SelectObject(dc, buffer);
-        FillRect(dc, &area, brush(dc));
-        let x = |n: i32| width * n / if setup { 338 } else { 390 };
-        let y = |n: i32| height * n / if setup { 304 } else { 305 };
-        let bounds = |l, t, r, b| RECT {
-            left: x(l),
-            top: y(t),
-            right: x(r),
-            bottom: y(b),
+        let screen = BeginPaint(h, &mut ps);
+        let mut client = RECT::default();
+        GetClientRect(h, &mut client);
+        let dc = CreateCompatibleDC(screen);
+        let image = CreateCompatibleBitmap(screen, client.right, client.bottom);
+        let old = SelectObject(dc, image);
+        let x = |n: i32| n * client.right / if setup { 338 } else { 390 };
+        let y = |n: i32| n * client.bottom / if setup { 304 } else { 305 };
+        let area = |l, t, r, b| rect(x(l), y(t), x(r), y(b));
+        let stroke = y(1).max(1);
+        let muted = tone(0x424c59, 0xbdc6d4);
+        let line = |start, end, top| {
+            FillRect(
+                dc,
+                &rect(start, y(top), end, y(top) + stroke),
+                brush(dc, tone(0xdadee5, 0x383d46)),
+            );
         };
-        let desired = y(23);
-        let side = [24, 32, 40, 48, 56, 64, 72, 80, 96, 112, 128, 160]
+        FillRect(dc, &client, brush(dc, paper()));
+        let side = [24, 32, 40, 48, 56, 64, 72, 80, 96, 112]
             .into_iter()
-            .min_by_key(|px| (desired - px).abs())
+            .min_by_key(|v| (v - y(20)).abs())
             .unwrap();
         let icon = LoadImageW(
             GetModuleHandleW(null()),
-            1usize as _,
+            if DARK.get() { 3usize } else { 2usize } as _,
             IMAGE_ICON,
             side,
             side,
             0,
         );
-        if !icon.is_null() {
-            DrawIconEx(
+        DrawIconEx(
+            dc,
+            x(17),
+            y(18) - side / 2,
+            icon,
+            side,
+            side,
+            0,
+            null_mut(),
+            DI_NORMAL,
+        );
+        DestroyIcon(icon);
+        title(
+            dc,
+            rect(x(22) + side, 0, x(154), y(36)),
+            "Tether",
+            y(15),
+            700,
+            ink(),
+            DT_LEFT,
+        );
+        line(0, client.right, 36);
+        if setup {
+            ribbon(dc, area(185, 37, 338, 84));
+            title(
                 dc,
-                x(17),
-                y(23) - side / 2,
-                icon,
-                side,
-                side,
-                0,
-                null_mut(),
-                DI_NORMAL,
+                area(18, 41, 221, 82),
+                if DELETE.get() {
+                    "Delete relay"
+                } else {
+                    "Set up your relay"
+                },
+                y(20),
+                700,
+                ink(),
+                DT_LEFT,
             );
-            DestroyIcon(icon);
-        }
-        let rule = CreateSolidBrush(0xd3ceca);
-        FillRect(dc, &bounds(0, 45, 390, 46), rule);
-        DeleteObject(rule);
-        let title = if setup {
-            if DELETE.get() {
-                "Remove cloud relay"
-            } else {
-                "Connect to Cloudflare"
-            }
-        } else if SHOW_PAIR.get() {
-            "Pair"
         } else {
-            "My PC"
-        };
-        for (s, left, top, size) in [("Tether", 45, 12, 18), (title, 17, 51, 22)] {
-            let saved = SaveDC(dc);
-            let f = font(dc, y(size), true, INK);
-            let t = w(s);
-            TextOutW(dc, x(left), y(top), t.as_ptr(), (t.len() - 1) as _);
-            RestoreDC(dc, saved);
-            DeleteObject(f);
-        }
-        if !setup && !SHOW_PAIR.get() {
-            sprite(dc, 200, bounds(0, 81, 390, 247), (0, 0, 1170, 480));
-            let light = match STATE.get() {
-                2 => GREEN,
-                1 => 0x18abf9,
-                _ => GRAY,
+            let pairing = SHOW_PAIR.get();
+            ribbon(dc, area(180, 37, 390, if pairing { 103 } else { 134 }));
+            let name = if pairing {
+                "Pair phone".to_owned()
+            } else {
+                device_name()
             };
-            lamp(dc, x(96), y(66), y(4), light);
-            lamp(dc, x(122), y(175), y(3), light);
-            if let Some(start) = PULSE.get() {
-                let t = start.elapsed().as_secs_f32() / 0.72;
-                if t < 1. {
-                    // Follow the left-hand bend into the switch on each live contact.
-                    let a = 1. - t;
-                    let u = 160. + 124. * (3. * a * t * t + t * t * t);
-                    let v = 231. * a * a * a
-                        + 330. * 3. * a * a * t
-                        + 280. * 3. * a * t * t
-                        + 226. * t * t * t;
-                    lamp(
-                        dc,
-                        x((u / 2.) as _),
-                        y(81 + (v * 166. / 320.) as i32),
-                        y(3),
-                        0xffffcf,
-                    );
-                }
+            let size = if name.chars().count() > 15 {
+                17
+            } else if name.chars().count() > 10 {
+                21
+            } else {
+                27
+            };
+            title(
+                dc,
+                area(17, 49, 260, 90),
+                &name,
+                y(size),
+                700,
+                ink(),
+                DT_LEFT,
+            );
+            if !pairing {
+                rounded(
+                    dc,
+                    area(18, 97, 25, 104),
+                    y(8),
+                    match STATE.get() {
+                        2 => tone(0x09ba68, 0x4ade96),
+                        1 => 0xe69720,
+                        _ => 0x929ba6,
+                    },
+                );
+                line(x(17), x(373), 136);
+                title(
+                    dc,
+                    area(17, 141, 202, 160),
+                    "Paired phone",
+                    y(10),
+                    400,
+                    muted,
+                    DT_LEFT,
+                );
+                let mut phone = area(20, 166, 32, 184);
+                rounded(dc, phone, y(4), ink());
+                InflateRect(&mut phone, -stroke, -stroke);
+                rounded(dc, phone, y(3), paper());
+                rounded(dc, area(24, 181, 28, 182), stroke, ink());
+                line(x(17), x(373), 198);
+                title(
+                    dc,
+                    area(18, 205, 260, 225),
+                    "Camera access",
+                    y(14),
+                    650,
+                    ink(),
+                    DT_LEFT,
+                );
+                title(
+                    dc,
+                    area(18, 224, 320, 241),
+                    "Allow photos while this PC is unlocked",
+                    y(10),
+                    400,
+                    muted,
+                    DT_LEFT,
+                );
+                line(x(17), x(373), 248);
             }
         }
-        BitBlt(target, 0, 0, width, height, dc, 0, 0, SRCCOPY);
+        BitBlt(screen, 0, 0, client.right, client.bottom, dc, 0, 0, SRCCOPY);
         SelectObject(dc, old);
-        DeleteObject(buffer);
+        DeleteObject(image);
         DeleteDC(dc);
         EndPaint(h, &ps);
+    }
+}
+fn gear(dc: HDC, x: i32, y: i32, r: i32, color: u32) {
+    unsafe {
+        let saved = SaveDC(dc);
+        let pen = CreatePen(PS_SOLID, (r / 5).max(1), bgr(color));
+        SelectObject(dc, pen);
+        SelectObject(dc, GetStockObject(NULL_BRUSH));
+        for d in [r * 3 / 4, r / 3] {
+            Ellipse(dc, x - d, y - d, x + d + 1, y + d + 1);
+        }
+        for i in 0..8 {
+            let a = i as f32 * std::f32::consts::FRAC_PI_4;
+            let dx = (a.cos() * r as f32).round() as i32;
+            let dy = (a.sin() * r as f32).round() as i32;
+            MoveToEx(dc, x + dx * 3 / 4, y + dy * 3 / 4, null_mut());
+            LineTo(dc, x + dx, y + dy);
+        }
+        RestoreDC(dc, saved);
+        DeleteObject(pen);
     }
 }
 fn button(item: &windows_sys::Win32::UI::Controls::DRAWITEMSTRUCT) {
@@ -470,85 +637,122 @@ fn button(item: &windows_sys::Win32::UI::Controls::DRAWITEMSTRUCT) {
         let dc = item.hDC;
         let mut r = item.rcItem;
         let saved = SaveDC(dc);
-        FillRect(dc, &r, brush(dc));
         let id = item.CtlID;
         let disabled = item.itemState & ODS_DISABLED != 0;
+        let pressed = !disabled && item.itemState & ODS_SELECTED != 0;
+        let hot = !disabled && HOVER.get() == item.hwndItem;
         let mut value = [0; 96];
         let count = GetWindowTextW(item.hwndItem, value.as_mut_ptr(), 96);
         let label = String::from_utf16_lossy(&value[..count as usize]);
         let primary = matches!(id, 1 | 21 | 26);
-        let pressed = item.itemState & ODS_SELECTED != 0;
-        if pressed && id == 20 {
-            OffsetRect(&mut r, 0, 2);
-        } else if pressed {
-            InflateRect(&mut r, -2, -3);
-            OffsetRect(&mut r, 0, 3);
-        } else if item.hwndItem == HOVER.get() && !disabled && id != 20 {
-            OffsetRect(&mut r, 0, -2);
-        }
-        // All coordinates are in the 1.5x source sheet. Windows provides each
-        // control's current DPI-adjusted destination rectangle and keyboard state.
-        let source = match id {
-            32 => (114, 570, 153, 141),
-            20 => (
-                24,
-                if label.starts_with("Resume") || disabled {
-                    288
-                } else {
-                    423
-                },
-                333,
-                135,
-            ),
-            23 => (
-                0,
-                if label.starts_with("Turn") { 855 } else { 711 },
-                381,
-                144,
-            ),
-            2 | 27 => (0, 1002, 381, 129),
-            1 | 26 => (0, 1131, 381, 129),
-            21 => (0, 144, 381, 144),
-            _ => (0, 0, 381, 144),
-        };
-        sprite(dc, 201, r, source);
-        if id != 32 && id != 20 {
-            let height = r.bottom - r.top;
-            let px = (height / 5).min((r.right - r.left) / 10);
-            let f = font(
-                dc,
-                px,
-                true,
-                if disabled {
-                    0x837a72
-                } else if primary {
-                    0xffffff
-                } else {
-                    INK
-                },
-            );
-            let mut content = if id == 23 { w("Photos") } else { w(&label) };
-            if id == 23 {
-                r.right -= (r.right - r.left) * 41 / 100;
-            }
-            OffsetRect(&mut r, 0, -height / 10);
-            DrawTextW(
-                dc,
-                content.as_mut_ptr(),
-                -1,
-                &mut r,
-                DT_SINGLELINE | DT_VCENTER | DT_CENTER,
-            );
-            RestoreDC(dc, saved);
-            DeleteObject(f);
+        let stroke = (r.bottom / 27).max(1);
+        let muted = tone(0x858d9a, 0x858e9b);
+        let active = if pressed {
+            tone(0x06259c, 0x679aff)
+        } else if hot {
+            tone(0x0933ca, 0xb0ccff)
         } else {
-            RestoreDC(dc, saved);
+            blue()
+        };
+        let surface = if pressed {
+            tone(0xd9e4ff, 0x344360)
+        } else if hot {
+            tone(0xf0f5ff, 0x262f40)
+        } else {
+            paper()
+        };
+        FillRect(dc, &r, brush(dc, paper()));
+        if id == 23 {
+            let on = label.starts_with("Turn");
+            let d = r.bottom * 46 / 100;
+            let y = (r.bottom - d) / 2;
+            let right = r.right - stroke * 2;
+            let color = if disabled {
+                muted
+            } else if on {
+                active
+            } else if hot {
+                tone(0x515e70, 0x71829b)
+            } else {
+                tone(0x949dab, 0x576272)
+            };
+            rounded(dc, rect(right - 2 * d, y, right, y + d), d, color);
+            let x = if on { right - d } else { right - 2 * d };
+            let mut knob = rect(x, y, x + d, y + d);
+            let inset = (d / 7).max(2);
+            InflateRect(&mut knob, -inset, -inset);
+            rounded(
+                dc,
+                knob,
+                d,
+                if DARK.get() && on { paper() } else { 0xffffff },
+            );
+        } else {
+            let flat = matches!(id, 22 | 32);
+            let radius = r.bottom / 3;
+            let color = if disabled {
+                muted
+            } else if primary {
+                paper()
+            } else if id == 22 {
+                tone(0xc42123, 0xff9b94)
+            } else {
+                ink()
+            };
+            if primary {
+                rounded(
+                    dc,
+                    r,
+                    radius,
+                    if disabled {
+                        tone(0xe5e9ef, 0x313745)
+                    } else {
+                        active
+                    },
+                );
+            } else {
+                if !flat {
+                    rounded(
+                        dc,
+                        r,
+                        radius,
+                        if hot {
+                            blue()
+                        } else {
+                            tone(0xadb5c2, 0x626c7a)
+                        },
+                    );
+                    InflateRect(&mut r, -stroke, -stroke);
+                }
+                rounded(dc, r, radius, surface);
+            }
+            if pressed {
+                OffsetRect(&mut r, 0, stroke);
+            }
+            if id == 32 {
+                gear(dc, r.bottom * 2 / 5, r.bottom / 2, r.bottom / 5, color);
+                r.left += r.bottom * 2 / 3;
+            }
+            title(
+                dc,
+                r,
+                &label,
+                if id == 20 {
+                    r.bottom * 34 / 100
+                } else {
+                    r.bottom / 3
+                },
+                500,
+                color,
+                DT_CENTER,
+            );
         }
-        if item.itemState & (ODS_FOCUS | ODS_NOFOCUSRECT) == ODS_FOCUS {
+        if item.itemState & ODS_FOCUS != 0 && item.itemState & ODS_NOFOCUSRECT == 0 {
             let mut focus = item.rcItem;
-            InflateRect(&mut focus, -4, -4);
+            InflateRect(&mut focus, -stroke * 3, -stroke * 3);
             DrawFocusRect(dc, &focus);
         }
+        RestoreDC(dc, saved);
     }
 }
 fn settings(h: HWND) {
@@ -582,8 +786,8 @@ fn settings(h: HWND) {
         GetWindowRect(GetDlgItem(h, 32), &mut r);
         let id = TrackPopupMenu(
             menu,
-            TPM_RETURNCMD | TPM_RIGHTALIGN,
-            r.right,
+            TPM_RETURNCMD | TPM_LEFTALIGN,
+            r.left,
             r.bottom,
             0,
             h,
@@ -607,15 +811,19 @@ unsafe extern "system" fn dialog(h: HWND, msg: u32, wp: usize, lp: isize) -> isi
                 button(&*(lp as *const windows_sys::Win32::UI::Controls::DRAWITEMSTRUCT));
                 1
             }
-            WM_CTLCOLORDLG | WM_CTLCOLORSTATIC => {
-                SetTextColor(wp as _, INK);
-                SetBkColor(wp as _, PAPER);
-                brush(wp as _) as _
+            WM_CTLCOLORDLG | WM_CTLCOLORSTATIC | WM_CTLCOLOREDIT => {
+                SetTextColor(wp as _, bgr(ink()));
+                SetBkColor(wp as _, bgr(paper()));
+                brush(wp as _, paper()) as _
             }
             WM_DESTROY if !setup => {
-                let f = STATUS_FONT.replace(null_mut());
-                if !f.is_null() {
-                    DeleteObject(f);
+                for f in [
+                    STATUS_FONT.replace(null_mut()),
+                    MODEL_FONT.replace(null_mut()),
+                ] {
+                    if !f.is_null() {
+                        DeleteObject(f);
+                    }
                 }
                 0
             }
@@ -623,7 +831,12 @@ unsafe extern "system" fn dialog(h: HWND, msg: u32, wp: usize, lp: isize) -> isi
                 let _ = manage(h, 31);
                 1
             }
+            WM_SETTINGCHANGE => {
+                theme(h);
+                0
+            }
             WM_INITDIALOG => {
+                theme(h);
                 let icon = LoadIconW(GetModuleHandleW(null()), 1usize as _);
                 SendMessageW(h, WM_SETICON, ICON_BIG as _, icon as _);
                 if setup {
@@ -634,33 +847,12 @@ unsafe extern "system" fn dialog(h: HWND, msg: u32, wp: usize, lp: isize) -> isi
                         }
                     }
                 } else {
-                    let mut area = RECT {
-                        left: 0,
-                        top: 0,
-                        right: 0,
-                        bottom: 11,
-                    };
+                    let mut area = rect(0, 0, 0, 11);
                     MapDialogRect(h, &mut area);
-                    let f = CreateFontW(
-                        -area.bottom,
-                        0,
-                        0,
-                        0,
-                        500,
-                        0,
-                        0,
-                        0,
-                        DEFAULT_CHARSET as _,
-                        0,
-                        0,
-                        CLEARTYPE_QUALITY as _,
-                        0,
-                        w("Segoe UI").as_ptr(),
-                    );
-                    STATUS_FONT.set(f);
-                    for id in [12, 30] {
-                        SendDlgItemMessageW(h, id, WM_SETFONT, f as _, 0);
-                    }
+                    STATUS_FONT.set(face(area.bottom, 400));
+                    MODEL_FONT.set(face(area.bottom * 14 / 11, 650));
+                    SendDlgItemMessageW(h, 12, WM_SETFONT, STATUS_FONT.get() as _, 0);
+                    SendDlgItemMessageW(h, 30, WM_SETFONT, MODEL_FONT.get() as _, 0);
                     SetTimer(h, 1, 500, None);
                     if let Ok(c) = read() {
                         tick(h, &c)
@@ -687,12 +879,7 @@ unsafe extern "system" fn dialog(h: HWND, msg: u32, wp: usize, lp: isize) -> isi
                     PULSE.set(None);
                     KillTimer(h, 2);
                 }
-                let mut r = RECT {
-                    left: 75,
-                    top: 183,
-                    right: 169,
-                    bottom: 246,
-                };
+                let mut r = rect(132, 36, 390, 135);
                 MapDialogRect(h, &mut r);
                 InvalidateRect(h, &r, 0);
                 1

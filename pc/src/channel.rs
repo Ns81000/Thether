@@ -101,6 +101,7 @@ pub trait Host {
     fn action(&self, op: &str, id: &str) -> Result<(Value, Vec<u8>)>;
     fn online(&self) {}
     fn phone(&self, _connected: bool) {}
+    fn model(&self, _label: &str) {}
 }
 struct Approval {
     action: String,
@@ -162,7 +163,15 @@ struct Request {
 }
 fn request(data: &[u8]) -> Result<Request> {
     let cmd: Request = serde_json::from_slice(data)?;
-    let valid_id = if matches!(
+    // Only authenticated status reads may carry a display label, never a path
+    // or an identifier used for authorization. Older clients send an empty id.
+    let valid_id = if cmd.op == "status" {
+        cmd.id.len() <= 64
+            && cmd
+                .id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b" ._-+()".contains(&b))
+    } else if matches!(
         cmd.op.as_str(),
         "capture" | "select" | "force-restart" | "force-shutdown"
     ) {
@@ -218,6 +227,7 @@ pub fn run(c: &mut Config, h: &impl Host, power: &mut Power) -> Result<()> {
     let mut opening = false;
     let mut transport = None;
     let mut authorized = false;
+    let mut named = false;
     let mut session = String::new();
     let mut buf = [0; 2048];
     while h.alive() && seen.elapsed().as_secs() < 65 {
@@ -294,6 +304,7 @@ pub fn run(c: &mut Config, h: &impl Host, power: &mut Power) -> Result<()> {
                 contact = seen;
                 ping = seen;
             }
+            named = false;
             authorized = true;
             h.phone(true);
             send(&mut ws, s, h.status().to_string().as_bytes())?;
@@ -306,7 +317,13 @@ pub fn run(c: &mut Config, h: &impl Host, power: &mut Power) -> Result<()> {
         }
         let mut photo = vec![];
         let response = match op {
-            "status" => h.status(),
+            "status" => {
+                if !named && !cmd.id.trim().is_empty() {
+                    h.model(cmd.id.trim());
+                    named = true;
+                }
+                h.status()
+            }
             "prepare-restart" | "prepare-shutdown" => power.prepare(&op[8..], &session, &c.auth),
             "lock" | "scan" | "capture" | "select" | "restart" | "shutdown" | "force-restart"
             | "force-shutdown" => {
@@ -425,6 +442,17 @@ mod tests {
         assert!(
             request(format!(r#"{{"op":"lock","path":"x","time":{}}}"#, now()).as_bytes()).is_err()
         );
+        for (label, ok) in [
+            ("", true),
+            ("Pixel 8", true),
+            ("SM-S921B", true),
+            ("a\nb", false),
+            ("../other", false),
+            (&"x".repeat(65), false),
+        ] {
+            let data = serde_json::to_vec(&json!({"op":"status","id":label,"time":now()})).unwrap();
+            assert_eq!(request(&data).is_ok(), ok);
+        }
         for id in ["", "../other", "camera\nlock", &"g".repeat(64)] {
             assert!(
                 request(
@@ -483,6 +511,10 @@ mod tests {
             }
             fn paired(&self, _: &Config) -> Result<()> {
                 Ok(())
+            }
+            fn model(&self, label: &str) {
+                assert!(self.authenticated.get());
+                assert_eq!(label, "Pixel 8");
             }
             fn status(&self) -> Value {
                 assert!(self.authenticated.get());

@@ -1,6 +1,6 @@
 # Verification and limits
 
-The 2.1.0 candidate uses synthetic devices in automation. The following checks exercise different parts of the product.
+The 3.0.0 candidate uses synthetic devices in automation. The following checks exercise different parts of the product.
 
 | Check | Evidence and limits |
 | --- | --- |
@@ -11,6 +11,8 @@ The 2.1.0 candidate uses synthetic devices in automation. The following checks e
 | Packaging | The export allowlist covers public source, assets, license, tools and tests. Package checks cover relative links, hashes, executable modes, installer contents, nested archives and common credential patterns. |
 
 ## Measurements
+
+The signed 2.1.0 APK was 3,826,055 bytes. Over a 603-second simulated outage on Windows Server 2025 the service and helper used 2.18–2.25 MiB private working set and 0.0220% average all-core CPU. The Windows and Android screenshots for 3.0 use synthetic data in Wine and Compose tests. Current build measurements are included in the complete ZIP.
 
 The signed 2.0.0 build was 3,760,234 bytes. Its 603-second Windows Server 2025 simulated outage measured 2.16–2.25 MiB total private working set and 0.0233% average all-core CPU.
 

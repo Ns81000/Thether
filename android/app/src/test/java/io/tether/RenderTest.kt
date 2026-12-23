@@ -65,6 +65,11 @@ class RenderTest {
             a.receive(org.json.JSONObject().put("accepted", true), null)
             Assert.assertEquals("Lock request accepted", a.note)
             Assert.assertFalse(a.pcLocked)
+            Assert.assertEquals("My PC", a.pcName)
+            a.receive(status.put("protocol", 3).put("computer", "Studio\u202e PC\n"), null)
+            Assert.assertEquals("Studio PC", a.pcName)
+            a.receive(status.put("computer", "  "), null)
+            Assert.assertEquals("My PC", a.pcName)
         }
     }
 
@@ -155,6 +160,7 @@ class RenderTest {
             a.status = "Online"
             a.online = true
             a.interactive = true
+            a.pcName = "Studio PC"
             a.uptime = 32678
             a.allowed = true
             a.cameras = listOf(Lens("1fcc", "Desk camera"))

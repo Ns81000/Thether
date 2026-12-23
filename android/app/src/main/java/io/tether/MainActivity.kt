@@ -47,6 +47,8 @@ class MainActivity : ComponentActivity() {
     private var powerUptime = 0L
     private var prepared: Approval? = null
     private var supportsForce = false
+    private var reportModel = false
+    var pcName by mutableStateOf("My PC")
 
     private data class Approval(val op: String, val ticket: String, val until: Long)
 
@@ -267,6 +269,8 @@ class MainActivity : ComponentActivity() {
         pcLocked = false
         cameraConsent = false
         supportsForce = false
+        reportModel = false
+        pcName = "My PC"
     }
 
     private fun failed(reason: String) {
@@ -352,7 +356,19 @@ class MainActivity : ComponentActivity() {
         if (syncDeadline != 0L || !online || busy.isNotEmpty() || !foreground) return
         if (refreshing) signal("status")
         syncDeadline = clock() + 8000
-        if (connection?.command("status") != true) failed("Connection lost")
+        // Send the model once per session, inside the existing encrypted status
+        // request. Never read a serial number or the user's Android account.
+        val label =
+            if (reportModel)
+                android.os.Build.MODEL.orEmpty()
+                    .filter {
+                        it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' || it in " ._-+()"
+                    }
+                    .take(64)
+                    .trim()
+            else ""
+        reportModel = false
+        if (connection?.command("status", label) != true) failed("Connection lost")
     }
 
     fun refreshNow() {
@@ -456,6 +472,15 @@ class MainActivity : ComponentActivity() {
                 refresh = clock() + 4000
                 uptime = o.getLong("uptime")
                 uptimeBase = clock() - uptime * 1000
+                if (!online) reportModel = o.optInt("protocol") >= 3
+                pcName =
+                    o.optString("computer")
+                        .take(63)
+                        .filter {
+                            !it.isISOControl() && Character.getType(it) != Character.FORMAT.toInt()
+                        }
+                        .trim()
+                        .ifEmpty { "My PC" }
                 supportsForce = o.optInt("protocol") >= 2
                 pcLocked = o.optBoolean("locked")
                 interactive = o.optBoolean("interactive") && !pcLocked

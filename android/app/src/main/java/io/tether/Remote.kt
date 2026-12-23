@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -35,31 +36,31 @@ import kotlinx.coroutines.*
 
 private val light =
     lightColorScheme(
-        primary = Color(0xff174FDB),
+        primary = Color(0xff103FF2),
         onPrimary = Color.White,
-        background = Color(0xffF4F0ED),
+        background = Color(0xffFFFFFF),
         surface = Color.White,
-        onSurface = Color(0xff111E3D),
-        onSurfaceVariant = Color(0xff485D80),
+        onSurface = Color(0xff090D16),
+        onSurfaceVariant = Color(0xff48505F),
         secondaryContainer = Color(0xffDCE8FF),
-        error = Color(0xffA42F29),
+        error = Color(0xffB71D2B),
         errorContainer = Color(0xffFFE5DF),
     )
 private val dark =
     darkColorScheme(
-        primary = Color(0xffA9CAFF),
-        onPrimary = Color(0xff10265B),
-        background = Color(0xff10182C),
-        surface = Color(0xff182746),
-        onSurface = Color(0xffF0F6FF),
-        onSurfaceVariant = Color(0xffB6C7E9),
+        primary = Color(0xff92B2FF),
+        onPrimary = Color(0xff071C49),
+        background = Color(0xff111317),
+        surface = Color(0xff1D2027),
+        onSurface = Color(0xffF5F6F9),
+        onSurfaceVariant = Color(0xffB0B8C6),
         secondaryContainer = Color(0xff233D6D),
         error = Color(0xffFFB4AA),
         errorContainer = Color(0xff542E2A),
     )
 private val colors
     @Composable get() = MaterialTheme.colorScheme
-private val round = RoundedCornerShape(20.dp)
+private val round = RoundedCornerShape(10.dp)
 private val full = Modifier.fillMaxWidth()
 
 @Composable
@@ -68,17 +69,12 @@ private fun Detail(s: String) =
 
 @Composable
 private fun Section(s: String) =
-    Text(
-        s,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 18.sp,
-        modifier = Modifier.padding(top = 6.dp),
-    )
+    Text(s, fontWeight = FontWeight.SemiBold, fontSize = 25.sp, letterSpacing = (-.45).sp)
 
 @Composable
 private fun Symbol(kind: String, tint: Color, side: Dp = 24.dp) {
     Canvas(Modifier.size(side)) {
-        val pen = Stroke(size.width / 11, cap = StrokeCap.Round)
+        val pen = Stroke(size.width / 13, cap = StrokeCap.Round)
         val u = size.width / 24
         fun point(x: Int, y: Int) = Offset(x * u, y * u)
         fun line(x: Int, y: Int, a: Int, b: Int) =
@@ -90,6 +86,48 @@ private fun Symbol(kind: String, tint: Color, side: Dp = 24.dp) {
                 line(8, 7, 8, 10)
                 line(16, 7, 16, 10)
                 line(12, 15, 12, 16)
+            }
+            "Video" -> {
+                drawRoundRect(tint, point(2, 5), Size(13 * u, 14 * u), CornerRadius(3 * u), pen)
+                line(15, 10, 22, 6)
+                line(22, 6, 22, 18)
+                line(22, 18, 15, 14)
+            }
+            "Camera" -> {
+                val frame =
+                    Path().apply {
+                        moveTo(5 * u, 6 * u)
+                        lineTo(7 * u, 6 * u)
+                        lineTo(9 * u, 3 * u)
+                        lineTo(15 * u, 3 * u)
+                        lineTo(17 * u, 6 * u)
+                        lineTo(19 * u, 6 * u)
+                        quadraticTo(22 * u, 6 * u, 22 * u, 9 * u)
+                        lineTo(22 * u, 17 * u)
+                        quadraticTo(22 * u, 20 * u, 19 * u, 20 * u)
+                        lineTo(5 * u, 20 * u)
+                        quadraticTo(2 * u, 20 * u, 2 * u, 17 * u)
+                        lineTo(2 * u, 9 * u)
+                        quadraticTo(2 * u, 6 * u, 5 * u, 6 * u)
+                        close()
+                    }
+                drawPath(frame, tint, style = pen)
+                drawCircle(tint, 4 * u, point(12, 13), style = pen)
+            }
+            "Battery" -> {
+                line(14, 2, 5, 14)
+                line(5, 14, 11, 14)
+                line(11, 14, 10, 22)
+                line(10, 22, 19, 10)
+                line(19, 10, 13, 10)
+                line(13, 10, 14, 2)
+            }
+            "Scan" -> {
+                for (x in listOf(3, 21)) for (y in listOf(3, 21)) {
+                    line(x, y, if (x == 3) 8 else 16, y)
+                    line(x, y, x, if (y == 3) 8 else 16)
+                }
+                line(5, 12, 19, 12)
             }
             "Restart" -> {
                 // At 225 degrees the arc meets (6, 6) tangent to the arrow shaft.
@@ -121,13 +159,13 @@ internal fun Power(
 ) {
     val view = LocalView.current
     val progress = remember { mutableFloatStateOf(0f) }
-    val tint = if (label == "Restart") blue else red
+    val tint = if (label == "Restart") colors.onSurface else colors.error
     val focus = remember { MutableInteractionSource() }
     val focused by focus.collectIsFocusedAsState()
     var confirm by remember(enabled) { mutableStateOf(false) }
     Box(
         Modifier.fillMaxWidth()
-            .heightIn(max = 235.dp)
+            .heightIn(min = 60.dp)
             .alpha(if (enabled) 1f else .58f)
             .semantics(mergeDescendants = true) {
                 role = Role.Button
@@ -199,47 +237,29 @@ internal fun Power(
                     }
             }
     ) {
-        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.weight(1f).aspectRatio(1f), contentAlignment = Alignment.Center) {
-                Part(R.drawable.dial, Modifier.matchParentSize())
-                Canvas(Modifier.matchParentSize()) {
-                    val p = progress.floatValue
-                    val u = size.width / 164
-                    val r = 56 * u
-                    val pivot = Offset(center.x, 78 * u)
-                    if (p > 0)
-                        drawArc(
-                            tint,
-                            160f,
-                            220 * p,
-                            false,
-                            pivot - Offset(r, r),
-                            Size(2 * r, 2 * r),
-                            style = Stroke(4 * u, cap = StrokeCap.Round),
-                        )
-                    val a = Math.toRadians(160 + 220.0 * p)
-                    val pos =
-                        pivot +
-                            Offset(kotlin.math.cos(a).toFloat(), kotlin.math.sin(a).toFloat()) * r
-                    drawCircle(tint, 6 * u, pos)
-                    drawCircle(Color.White, 2.8f * u, pos)
-                }
-                Box(
-                    Modifier.graphicsLayer {
-                        rotationZ = if (label == "Restart") progress.floatValue * 120 else 0f
-                        scaleX = 1 - .13f * progress.floatValue
-                        scaleY = scaleX
-                    }
-                ) {
-                    Symbol(label, tint, 33.dp)
-                }
+        Canvas(Modifier.matchParentSize()) {
+            val progressWidth = size.width * progress.floatValue
+            if (progressWidth > 0f) {
+                drawRect(tint.copy(alpha = .05f), size = Size(progressWidth, size.height))
+                drawLine(
+                    tint,
+                    Offset(0f, size.height),
+                    Offset(progressWidth, size.height),
+                    3.dp.toPx(),
+                )
             }
+        }
+        Row(
+            full.padding(horizontal = 3.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Symbol(label, tint, 24.dp)
             Text(
                 label,
-                maxLines = 1,
-                fontSize = 16.sp,
-                color = colors.onSurface,
-                fontWeight = FontWeight.SemiBold,
+                Modifier.padding(start = 15.dp),
+                fontWeight = FontWeight.Medium,
+                fontSize = 20.sp,
+                color = tint,
             )
         }
     }
@@ -249,7 +269,7 @@ internal fun Power(
             Text(
                 "Windows will close apps immediately. Anyone signed in could lose unsaved work. Authenticate again to continue."
             )
-            Cap(
+            Action(
                 if (normal == null) "Confirm" else "Force $action",
                 {
                     confirm = false
@@ -258,14 +278,14 @@ internal fun Power(
                 danger = true,
             )
             if (normal != null)
-                Cap(
+                Action(
                     "$label normally",
                     {
                         confirm = false
                         normal()
                     },
                 )
-            Cap("Cancel", { confirm = false })
+            Action("Cancel", { confirm = false })
         }
     }
 }
@@ -277,7 +297,7 @@ private fun Tray(title: String, dismiss: () -> Unit, body: @Composable ColumnSco
         properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
     ) {
         Surface(
-            shape = RoundedCornerShape(28.dp),
+            shape = RoundedCornerShape(18.dp),
             color = colors.background,
             contentColor = colors.onSurface,
         ) {
@@ -297,146 +317,61 @@ private fun Tray(title: String, dismiss: () -> Unit, body: @Composable ColumnSco
     }
 }
 
-private val ink = Color(0xff111e3d)
-private val mint = Color(0xff14d89f)
-private val red = Color(0xffcd3228)
-private val blue = Color(0xff154ee0)
-private val nightFilter =
-    ColorFilter.colorMatrix(
-        ColorMatrix(
-            floatArrayOf(
-                .54f,
-                0f,
-                0f,
-                0f,
-                0f,
-                0f,
-                .60f,
-                0f,
-                0f,
-                5f,
-                0f,
-                0f,
-                .68f,
-                0f,
-                14f,
-                0f,
-                0f,
-                0f,
-                1f,
-                0f,
-            )
-        )
-    )
-private val nightMode
-    @Composable get() = colors.background.luminance() < .45f
+private val line
+    @Composable get() = colors.onSurface.copy(alpha = .16f)
 
 @Composable
-private fun Part(id: Int, modifier: Modifier, muted: Boolean = false) {
-    Image(
-        painterResource(id),
-        null,
-        modifier,
-        contentScale = androidx.compose.ui.layout.ContentScale.FillBounds,
-        colorFilter =
-            if (muted) ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(.12f) })
-            else if (nightMode && id == R.drawable.circuit) nightFilter else null,
-    )
-}
-
-@Composable
-private fun Lamp(lit: Boolean, modifier: Modifier = Modifier, hue: Color = mint) {
-    val tint by animateColorAsState(if (lit) hue else Color(0xff9a9694))
-    Canvas(modifier.size(24.dp)) {
-        val r = size.minDimension / 4
-        if (lit)
-            drawCircle(
-                Brush.radialGradient(listOf(tint.copy(alpha = .8f), Color.Transparent)),
-                r * 2,
-            )
-        drawCircle(Color(0xff605d62), r)
-        drawCircle(tint, .85f * r)
-        drawCircle(Color.White.copy(alpha = .8f), r * .36f, center - Offset(r * .2f, r * .2f))
-    }
-}
-
-// A real button with an independently sprung keycap. Keeping hit testing on
-// the stationary base lets the user slide away to cancel.
-@Composable
-private fun Key(
-    modifier: Modifier,
-    enabled: Boolean = true,
-    click: () -> Unit,
-    content: @Composable BoxScope.() -> Unit,
-) {
-    val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
-    val focused by source.collectIsFocusedAsState()
-    var tapped by remember { mutableStateOf(false) }
-    LaunchedEffect(tapped) {
-        if (tapped) {
-            delay(85)
-            tapped = false
-        }
-    }
-    val down = pressed || tapped
-    val depth by
-        animateFloatAsState(if (down) 1f else 0f, if (down) tween(55) else spring(.54f, 620f))
-    val view = LocalView.current
-    Box(
-        modifier
-            .then(if (focused) Modifier.border(2.dp, colors.primary, round) else Modifier)
-            .clickable(
-                interactionSource = source,
-                indication = null,
-                enabled = enabled,
-                role = Role.Button,
-            ) {
-                tapped = true
-                view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                click()
-            }
-    ) {
-        Box(
-            Modifier.matchParentSize().graphicsLayer {
-                translationY = 4.dp.toPx() * depth
-                scaleX = 1f - depth * .032f
-                scaleY = 1f - depth * .06f
-                alpha = if (enabled) 1f else .62f
-            },
-            contentAlignment = Alignment.Center,
-            content = content,
-        )
-    }
-}
-
-@Composable
-private fun Cap(
+private fun Action(
     label: String,
     click: () -> Unit,
     enabled: Boolean = true,
     primary: Boolean = false,
-    modifier: Modifier = full.height(70.dp),
+    modifier: Modifier = full.heightIn(min = 50.dp),
     danger: Boolean = false,
+    icon: String? = null,
 ) {
-    Key(modifier, enabled, click) {
-        Part(
-            if (primary) R.drawable.lock_key else R.drawable.ivory,
-            Modifier.matchParentSize(),
-            !enabled,
-        )
-        BasicText(
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) .975f else 1f, tween(120))
+    val fg =
+        when {
+            danger -> colors.error
+            primary -> colors.onPrimary
+            else -> colors.onSurface
+        }
+    val fill = if (primary) colors.primary else Color.Transparent
+    Button(
+        onClick = click,
+        enabled = enabled,
+        interactionSource = source,
+        shape = round,
+        modifier =
+            modifier.graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            },
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 11.dp),
+        border =
+            if (primary) null
+            else BorderStroke(1.dp, if (danger) colors.error.copy(alpha = .45f) else line),
+        colors =
+            ButtonDefaults.buttonColors(
+                containerColor = fill,
+                contentColor = fg,
+                disabledContainerColor =
+                    if (primary) colors.onSurface.copy(alpha = .08f) else Color.Transparent,
+                disabledContentColor = colors.onSurfaceVariant,
+            ),
+    ) {
+        if (icon != null) {
+            Symbol(icon, LocalContentColor.current, if (primary) 23.dp else 20.dp)
+            Spacer(Modifier.width(9.dp))
+        }
+        Text(
             label,
-            Modifier.padding(start = 20.dp, end = 20.dp, bottom = 7.dp),
-            style =
-                TextStyle(
-                    color = if (primary) Color.White else if (danger) red else ink,
-                    fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.Center,
-                ),
-            maxLines = 2,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            autoSize = TextAutoSize.StepBased(11.sp, 17.sp),
+            fontSize = if (primary) 18.sp else 16.sp,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
         )
     }
 }
@@ -445,333 +380,152 @@ private fun Cap(
 private fun MainActivity.Bar(forget: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     Row(
-        full.padding(horizontal = 20.dp, vertical = 8.dp),
+        full.heightIn(min = 68.dp).padding(start = 22.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Image(
-            painterResource(R.drawable.mark),
-            null,
-            Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)),
-        )
+        Icon(painterResource(R.drawable.mark), null, Modifier.size(35.dp), tint = colors.primary)
         Text(
             "Tether",
             Modifier.padding(start = 10.dp).weight(1f),
             fontWeight = FontWeight.Bold,
-            fontSize = 25.sp,
-            letterSpacing = (-.9).sp,
+            fontSize = 26.sp,
+            letterSpacing = (-.85).sp,
         )
-        if (paired)
-            Box {
-                Key(
-                    Modifier.size(55.dp, 50.dp).semantics { contentDescription = "PC options" },
-                    click = { menu = true },
-                ) {
-                    Part(R.drawable.ivory, Modifier.matchParentSize())
-                    Canvas(Modifier.size(24.dp).offset(y = (-3).dp)) {
-                        for (i in -1..1) drawCircle(
-                            ink,
-                            2.dp.toPx(),
-                            center + Offset(i * 7.dp.toPx(), 0f),
-                        )
-                    }
+        if (paired) {
+            val ink = colors.onSurface
+            IconButton(
+                onClick = { menu = true },
+                modifier = Modifier.semantics { contentDescription = "PC options" },
+            ) {
+                Canvas(Modifier.size(24.dp)) {
+                    for (i in -1..1) drawCircle(
+                        ink,
+                        1.9.dp.toPx(),
+                        center + Offset(0f, i * 7.dp.toPx()),
+                    )
                 }
-                if (menu)
-                    Tray("PC options", { menu = false }) {
-                        if (active)
-                            Cap(
-                                "Refresh status",
-                                {
-                                    menu = false
-                                    refreshNow()
-                                },
-                                enabled = busy.isEmpty(),
-                            )
-                        Cap(
-                            "Forget PC",
+            }
+            if (menu)
+                Tray("PC options", { menu = false }) {
+                    if (active)
+                        Action(
+                            "Refresh status",
                             {
                                 menu = false
-                                forget()
+                                refreshNow()
                             },
-                            danger = true,
+                            enabled = busy.isEmpty(),
                         )
-                        Cap("Cancel", { menu = false })
-                    }
-            }
+                    Action(
+                        "Forget PC",
+                        {
+                            menu = false
+                            forget()
+                        },
+                        danger = true,
+                    )
+                    Action("Cancel", { menu = false })
+                }
+        }
     }
-    HorizontalDivider(color = colors.onSurface.copy(alpha = .17f))
-    HorizontalDivider(color = Color.White.copy(alpha = .35f))
+    HorizontalDivider(color = line)
 }
 
+// Draw at the actual screen resolution. A single short sweep accompanies
+// user activity. Periodic sync never starts an animation.
 @Composable
-private fun Metric(value: String, title: String, modifier: Modifier) {
-    Column(
-        modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        BasicText(
-            value,
-            style =
-                TextStyle(
-                    color = ink,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                    letterSpacing = (-.5).sp,
-                ),
-            maxLines = 1,
-            autoSize = TextAutoSize.StepBased(10.sp, 22.sp),
-        )
-        BasicText(
-            title,
-            style = TextStyle(color = ink, textAlign = TextAlign.Center),
-            maxLines = 1,
-            autoSize = TextAutoSize.StepBased(9.sp, 15.sp),
-        )
-    }
-}
-
-private val track =
-    Path().apply {
-        moveTo(47f, 40f)
-        lineTo(47f, 92f)
-        quadraticTo(47f, 116f, 75f, 116f)
-        lineTo(305f, 116f)
-        quadraticTo(357f, 116f, 357f, 166f)
-        lineTo(357f, 276f)
-        quadraticTo(357f, 307f, 317f, 307f)
-        lineTo(80f, 307f)
-        quadraticTo(32f, 307f, 32f, 353f)
-        lineTo(32f, 403f)
-        quadraticTo(32f, 431f, 67f, 431f)
-        lineTo(307f, 431f)
-        quadraticTo(358f, 431f, 358f, 474f)
-        lineTo(358f, 561f)
-        quadraticTo(358f, 603f, 312f, 603f)
-        lineTo(77f, 603f)
-        quadraticTo(32f, 603f, 32f, 560f)
-        lineTo(32f, 495f)
-        quadraticTo(32f, 460f, 61f, 460f)
-    }
-
-// No idle animation. Draw only while sending or receiving a real message.
-@Composable
-private fun MainActivity.Cord(modifier: Modifier) {
-    val travel = remember { Animatable(1f) }
-    val measure = remember { PathMeasure().apply { setPath(track, false) } }
+private fun MainActivity.Ribbon(modifier: Modifier, connected: Boolean) {
+    val phase = remember { Animatable(1f) }
     val signal = activitySignal
-    val limit =
-        when (signal.op) {
-            "lock" -> .28f
-            "select",
-            "scan" -> .48f
-            "capture" -> .65f
-            "status" -> .21f
-            else -> if (signal.op.endsWith("shutdown")) .78f else .97f
-        }
     LaunchedEffect(signal) {
-        if (signal.serial != 0 && online && !signal.failed) {
-            travel.snapTo(0f)
-            travel.animateTo(1f, tween((310 + limit * 370).toInt(), easing = LinearEasing))
+        if (signal.serial > 0 && !signal.failed && connected) {
+            phase.snapTo(0f)
+            phase.animateTo(1f, tween(if (signal.reply) 800 else 460, easing = FastOutSlowInEasing))
         }
     }
-    Box(modifier) {
-        Part(R.drawable.circuit, Modifier.matchParentSize(), !online)
-        Canvas(Modifier.matchParentSize()) {
-            if (travel.value >= 1f || !online) return@Canvas
-            val f = if (signal.reply) travel.value else 1 - travel.value
-            val p = measure.getPosition(f * limit * measure.length)
-            val xy = Offset(size.width * p.x / 390, size.height * p.y / 628)
-            val halo = if (signal.reply) mint else Color(0xff89eaff)
-            drawCircle(
-                Brush.radialGradient(listOf(halo, Color.Transparent), xy, 17.dp.toPx()),
-                17.dp.toPx(),
-                xy,
+    val tone by
+        animateColorAsState(if (connected) colors.primary else colors.onSurfaceVariant, tween(360))
+    val path = remember { Path() }
+    Canvas(modifier) {
+        val f = phase.value
+        val amplitude = kotlin.math.sin(Math.PI * f).toFloat()
+        val sweep = if (signal.reply) 1 - f else f
+        val gradient =
+            Brush.horizontalGradient(
+                0f to Color.Transparent,
+                .32f to tone.copy(alpha = .18f),
+                .7f to tone.copy(alpha = .62f),
+                1f to tone.copy(alpha = .20f),
             )
-            drawCircle(Color.White, 4.3.dp.toPx(), xy)
+        for (i in 0..21) {
+            path.rewind()
+            for (j in 0..64) {
+                val t = j / 64f
+                val radians = Math.PI * t
+                val baseline = .83 - .65 * t + .16 * kotlin.math.sin(2 * radians)
+                val spread = .50 * kotlin.math.sin(1.65 * radians + amplitude * .27)
+                val wave =
+                    baseline +
+                        (i / 21.0 - .5) * spread +
+                        amplitude * .07 * kotlin.math.sin(2 * radians + 5 * sweep)
+                val y = size.height * wave.toFloat()
+                if (j == 0) path.moveTo(0f, y) else path.lineTo(t * size.width, y)
+            }
+            drawPath(path, gradient, style = Stroke(.65.dp.toPx()))
         }
     }
 }
 
 @Composable
-private fun MainActivity.Dashboard(available: Dp) {
-    val ready = online && busy.isEmpty()
-    val statusText =
+private fun MainActivity.Identity(height: Dp) {
+    val connected = online
+    val state =
         when {
             refreshing -> "Refreshing"
             pcLocked -> "Locked"
             else -> status
         }
-    Row(
-        full.padding(start = 22.dp, end = 14.dp).heightIn(min = 63.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text("My PC", fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp)
-        Spacer(Modifier.width(10.dp))
-        Row(
-            Modifier.weight(1f)
-                .heightIn(min = 48.dp)
-                .clip(round)
-                .clickable(enabled = busy.isEmpty(), onClickLabel = "Refresh PC status") {
-                    refreshNow()
-                }
-                .semantics { liveRegion = LiveRegionMode.Polite },
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Lamp(online, hue = if (pcLocked) Color(0xffffab28) else mint)
-            Text(
-                statusText,
-                Modifier.padding(end = 5.dp),
-                fontWeight = FontWeight.Medium,
-                fontSize = 16.sp,
-            )
-        }
-    }
-    val font = LocalDensity.current.fontScale
-    BoxWithConstraints(full) {
-        val u = maxWidth / 390
-        val v =
-            (available - 130.dp).coerceIn(u * 590, u * 704) / 628 * (if (font > 1.2f) 1.17f else 1f)
-        fun slot(x: Int, y: Int, w: Int, h: Int) = Modifier.offset(u * x, v * y).size(u * w, v * h)
-        Box(Modifier.fillMaxWidth().height(v * 628)) {
-            Cord(Modifier.matchParentSize())
-            Key(
-                slot(79, 4, 294, 98).semantics {
-                    onClick(label = "Refresh PC status", action = null)
-                },
-                enabled = busy.isEmpty(),
-                click = { refreshNow() },
-            ) {
-                Part(R.drawable.readout, Modifier.matchParentSize())
-                val d = uptime / 86400
-                val time = (if (d > 0) "${d}d " else "") + "${uptime/3600%24}h ${uptime/60%60}m"
-                Row(Modifier.fillMaxSize().padding(horizontal = u * 12, vertical = v * 11)) {
-                    Metric(
-                        if (online) time else "—",
-                        "Uptime",
-                        Modifier.weight(1f).fillMaxHeight().padding(horizontal = 5.dp),
-                    )
-                    val pieces = battery.split(" · ")
-                    val value =
-                        when {
-                            !online -> last.ifBlank { "—" }
-                            battery.isNotBlank() -> pieces.first()
-                            pcLocked -> "Locked"
-                            interactive -> "Active"
-                            else -> "Unavailable"
-                        }
-                    val title =
-                        when {
-                            !online -> "Last contact"
-                            battery.isEmpty() -> "Session"
-                            pieces.size > 1 -> pieces.last()
-                            else -> "Power"
-                        }
-                    Metric(
-                        value,
-                        title,
-                        Modifier.weight(1.05f).fillMaxHeight().padding(horizontal = 5.dp),
-                    )
-                }
+    val tint by
+        animateColorAsState(
+            when {
+                pcLocked -> Color(0xffe99b23)
+                connected -> Color(0xff0bb86a)
+                else -> colors.onSurfaceVariant
             }
-            val lockEnabled = ready && interactive && !pcLocked
-            Key(slot(43, 121, 304, 184), lockEnabled, { send("lock") }) {
-                Part(
-                    R.drawable.lock_key,
-                    Modifier.matchParentSize(),
-                    !lockEnabled && busy != "lock",
-                )
-                Column(
-                    Modifier.offset(y = -v * 12),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Symbol("Lock", Color.White, u * 49)
-                    Spacer(Modifier.height(v * 7))
-                    Text(
-                        if (pcLocked) "PC locked"
-                        else if (busy == "lock") "Locking…" else "Lock PC",
-                        fontSize = if (font > 1.3f) 23.sp else 29.sp,
+        )
+    Box(full.heightIn(min = height), contentAlignment = Alignment.CenterStart) {
+        Ribbon(
+            Modifier.align(Alignment.CenterEnd).fillMaxWidth(.54f).height(height * .89f),
+            connected,
+        )
+        Column(full.padding(horizontal = 24.dp, vertical = 12.dp)) {
+            BasicText(
+                pcName,
+                Modifier.fillMaxWidth(.81f),
+                style =
+                    TextStyle(
+                        color = colors.onSurface,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                        letterSpacing = (-.7).sp,
-                    )
-                }
-            }
-            val camera = cameras.find { it.id == selected }
-            val hint =
-                when {
-                    !online -> "Unavailable"
-                    !interactive -> "Unlock PC"
-                    !allowed -> "Allow photos on PC"
-                    camera != null -> camera.name
-                    finding -> "Finding cameras…"
-                    selected != "" -> "Camera missing"
-                    else -> "Find camera"
-                }
-            val canPick = ready && allowed && interactive
-            Key(
-                slot(41, 323, 201, 101),
-                canPick,
-                {
-                    picker = true
-                    send("scan")
-                },
-            ) {
-                Part(R.drawable.ivory, Modifier.matchParentSize())
-                Row(
-                    Modifier.padding(horizontal = u * 20).offset(y = -v * 6),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    BasicText(
-                        hint,
-                        Modifier.weight(1f, fill = false),
-                        maxLines = 2,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        style = TextStyle(color = ink, fontWeight = FontWeight.SemiBold),
-                        autoSize = TextAutoSize.StepBased(11.sp, 16.sp),
-                    )
-                    Symbol("Dropdown", ink, 21.dp)
-                }
-            }
-            Key(
-                slot(241, 309, 108, 116),
-                canPick && !finding && camera != null,
-                { send("capture") },
-            ) {
-                val aperture by animateFloatAsState(if (busy == "capture") 1f else 0f, tween(165))
-                Box(Modifier.align(Alignment.TopCenter).size(u * 96, v * 96)) {
-                    Part(R.drawable.shutter, Modifier.matchParentSize())
-                    Canvas(Modifier.matchParentSize()) {
-                        if (aperture > 0)
-                            drawCircle(
-                                ink,
-                                size.minDimension * .25f * aperture,
-                                Offset(center.x, size.height * .44f),
-                            )
+                        letterSpacing = (-1.35).sp,
+                    ),
+                autoSize = TextAutoSize.StepBased(20.sp, 46.sp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(
+                Modifier.heightIn(min = 46.dp)
+                    .clip(round)
+                    .clickable(enabled = busy.isEmpty(), onClickLabel = "Refresh PC status") {
+                        refreshNow()
                     }
-                }
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(11.dp).background(tint, CircleShape))
                 Text(
-                    if (busy == "capture") "Taking…" else "Capture",
-                    Modifier.align(Alignment.BottomCenter),
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 14.sp,
-                )
-            }
-            for ((index, action) in listOf("restart", "shutdown").withIndex()) {
-                val label = if (index == 0) "Restart" else "Shut Down"
-                Box(slot(41 + index * 155, 432, 153, 155)) {
-                    Power(label, ready && !pendingPower, { requestPower(action, false) }) {
-                        requestPower(action, true)
-                    }
-                }
-            }
-            Box(slot(124, 582, 142, 47), contentAlignment = Alignment.Center) {
-                Part(R.drawable.ivory, Modifier.matchParentSize())
-                Text(
-                    if (pendingPower) "Accepted" else "Hold 2s",
-                    Modifier.offset(y = (-3).dp),
-                    color = ink,
-                    fontSize = 13.sp,
+                    state,
+                    Modifier.padding(start = 10.dp, end = 12.dp),
+                    fontSize = 17.sp,
                     fontWeight = FontWeight.Medium,
                 )
             }
@@ -780,31 +534,230 @@ private fun MainActivity.Dashboard(available: Dp) {
 }
 
 @Composable
+private fun Metric(title: String, value: String, modifier: Modifier, charging: Boolean = false) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(title, fontSize = 15.sp, color = colors.onSurfaceVariant)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BasicText(
+                value,
+                Modifier.weight(1f, fill = false),
+                style =
+                    TextStyle(
+                        color = colors.onSurface,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = (-.7).sp,
+                    ),
+                maxLines = 1,
+                autoSize = TextAutoSize.StepBased(13.sp, 30.sp),
+            )
+            if (charging) {
+                Spacer(Modifier.width(6.dp))
+                Box(Modifier.semantics { contentDescription = "Charging" }) {
+                    Symbol("Battery", colors.onSurface, 18.dp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MainActivity.Dashboard(available: Dp) {
+    val ready = online && busy.isEmpty()
+    val pad = ((available - 550.dp) / 9).coerceIn(8.dp, 40.dp)
+    val view = LocalView.current
+    Identity(88.dp + pad * 2)
+    Column(full.padding(horizontal = 24.dp)) {
+        Row(
+            full.heightIn(min = 70.dp).clip(round).clickable(
+                onClickLabel = "Refresh PC status",
+                enabled = busy.isEmpty(),
+            ) {
+                refreshNow()
+            },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val d = uptime / 86400
+            val time =
+                (if (d > 0) "${d}d " else "") +
+                    "${uptime/3600%24}h ${(uptime/60%60).toString().padStart(2,'0')}m"
+            Metric(
+                "Uptime",
+                if (online) time else "—",
+                Modifier.weight(1f).padding(start = 4.dp, end = 8.dp),
+            )
+            VerticalDivider(Modifier.height(50.dp), color = line)
+            val parts = battery.split(" · ")
+            val value =
+                when {
+                    !online -> last.ifBlank { "—" }
+                    battery.isNotEmpty() -> parts.first()
+                    pcLocked -> "Locked"
+                    interactive -> "Active"
+                    else -> "Unavailable"
+                }
+            val name =
+                when {
+                    !online -> "Last contact"
+                    battery.isEmpty() -> "Session"
+                    !value.endsWith("%") -> "Power"
+                    parts.last() == "Plugged in" -> "Plugged in"
+                    else -> "Battery"
+                }
+            Metric(
+                name,
+                value,
+                Modifier.weight(1f).padding(start = 22.dp),
+                parts.size > 1 && parts.last() == "Charging" && online,
+            )
+        }
+        Spacer(Modifier.height(pad))
+        Action(
+            when {
+                pcLocked -> "PC locked"
+                busy == "lock" -> "Locking…"
+                else -> "Lock PC"
+            },
+            {
+                view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                send("lock")
+            },
+            ready && interactive && !pcLocked,
+            true,
+            full.heightIn(min = 62.dp),
+            icon = "Lock",
+        )
+        if (online && !interactive && !pcLocked)
+            Text(
+                "Sign in on the PC to use Lock and Camera.",
+                Modifier.padding(top = 12.dp),
+                color = colors.onSurfaceVariant,
+                fontSize = 14.sp,
+            )
+        Spacer(Modifier.height(pad))
+        HorizontalDivider(color = line)
+        Spacer(Modifier.height(pad * .82f))
+        Section("Camera")
+        Spacer(Modifier.height(minOf(pad, 13.dp)))
+        val camera = cameras.find { it.id == selected }
+        val hint =
+            when {
+                !online -> "Unavailable"
+                !interactive -> "Unlock PC"
+                !allowed -> "Allow photos on PC"
+                camera != null -> camera.name
+                finding -> "Finding cameras…"
+                selected != "" -> "Camera missing"
+                else -> "Find camera"
+            }
+        val canPick = ready && allowed && interactive
+        val compact = LocalDensity.current.fontScale > 1.22f
+        val selector: @Composable (Modifier) -> Unit = { mod ->
+            Row(
+                mod.heightIn(min = 52.dp).clip(round).clickable(
+                    enabled = canPick,
+                    role = Role.Button,
+                    onClickLabel = "Choose camera",
+                ) {
+                    picker = true
+                    send("scan")
+                },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val tint = if (canPick) colors.onSurface else colors.onSurfaceVariant
+                Symbol("Video", tint, 22.dp)
+                Text(
+                    hint,
+                    Modifier.padding(horizontal = 8.dp).weight(1f, fill = false),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    color = tint,
+                )
+                if (canPick) Symbol("Dropdown", tint, 18.dp)
+            }
+        }
+        val capture: @Composable (Modifier) -> Unit = { mod ->
+            Action(
+                if (busy == "capture") "Taking…" else "Capture",
+                {
+                    view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                    send("capture")
+                },
+                canPick && !finding && camera != null,
+                modifier = mod.heightIn(min = 48.dp),
+                icon = "Camera",
+            )
+        }
+        if (compact) {
+            selector(full)
+            capture(full)
+        } else {
+            Row(
+                full,
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                selector(Modifier.weight(1f))
+                capture(Modifier)
+            }
+        }
+        Spacer(Modifier.height(pad))
+        HorizontalDivider(color = line)
+        Spacer(Modifier.height(pad * .8f))
+        Row(full, verticalAlignment = Alignment.CenterVertically) {
+            Section("Power")
+            Text(
+                if (pendingPower) "Request accepted" else "Hold for 2 seconds",
+                Modifier.padding(start = 12.dp).weight(1f),
+                fontSize = 14.sp,
+                color = colors.onSurfaceVariant,
+                textAlign = TextAlign.End,
+            )
+        }
+        Spacer(Modifier.height(pad * .4f))
+        Power("Restart", ready && !pendingPower, { requestPower("restart", false) }) {
+            requestPower("restart", true)
+        }
+        HorizontalDivider(color = line)
+        Power("Shut Down", ready && !pendingPower, { requestPower("shutdown", false) }) {
+            requestPower("shutdown", true)
+        }
+        Spacer(Modifier.height(20.dp))
+    }
+}
+
+@Composable
 private fun MainActivity.Welcome() {
-    Spacer(Modifier.height(24.dp))
-    Part(R.drawable.bridge, full.aspectRatio(780f / 320))
-    Column(
-        full.padding(horizontal = 26.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
+    Box(full.height(186.dp), contentAlignment = Alignment.BottomStart) {
+        Ribbon(full.height(156.dp).align(Alignment.TopEnd), true)
         Text(
             if (paired) "Remote locked" else "Pair your PC",
-            fontSize = 31.sp,
+            Modifier.padding(horizontal = 24.dp),
+            fontSize = 34.sp,
+            lineHeight = 40.sp,
             fontWeight = FontWeight.Bold,
-            letterSpacing = (-.9).sp,
+            letterSpacing = (-1.15).sp,
         )
+    }
+    Column(
+        full.padding(horizontal = 24.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
         Text(
             if (paired) "Use biometrics or your screen lock to control your PC."
-            else "On Windows, open Tether and choose Pair phone. Scan the code within two minutes.",
+            else
+                "On Windows, open Tether and choose Pair phone. Scan the QR code within two minutes.",
             color = colors.onSurfaceVariant,
-            textAlign = TextAlign.Center,
+            fontSize = 17.sp,
+            lineHeight = 25.sp,
         )
-        Cap(
+        Action(
             if (paired) "Unlock" else "Scan QR code",
             { unlock() },
             primary = true,
-            modifier = full.height(92.dp),
+            modifier = full.heightIn(min = 62.dp),
+            icon = if (paired) "Lock" else "Scan",
         )
     }
 }
@@ -813,8 +766,8 @@ private fun MainActivity.Welcome() {
 private fun Confirm(title: String, body: String, cancel: () -> Unit, yes: () -> Unit) {
     Tray(title, cancel) {
         Text(body)
-        Cap("Confirm", yes, danger = true)
-        Cap("Cancel", cancel)
+        Action("Confirm", yes, danger = true)
+        Action("Cancel", cancel)
     }
 }
 
@@ -859,7 +812,7 @@ fun Remote(a: MainActivity, night: Boolean = isSystemInDarkTheme()) =
                                 Column(full.padding(20.dp)) {
                                     Section("Scan the PC code")
                                     Scanner(a)
-                                    Cap("Cancel", { scanning = false })
+                                    Action("Cancel", { scanning = false })
                                 }
                             code.isNotEmpty() ->
                                 Column(
@@ -875,7 +828,7 @@ fun Remote(a: MainActivity, night: Boolean = isSystemInDarkTheme()) =
                                     Detail(
                                         "Only confirm on the PC if the codes match. Keep this screen open."
                                     )
-                                    Cap("Cancel pairing", { forget() })
+                                    Action("Cancel pairing", { forget() })
                                 }
                             !active -> Welcome()
                             image != null ->
@@ -889,15 +842,15 @@ fun Remote(a: MainActivity, night: Boolean = isSystemInDarkTheme()) =
                                         "Photo from selected camera",
                                         full.clip(round),
                                     )
-                                    Cap(
+                                    Action(
                                         if (note == "Saved to gallery") note else "Save to gallery",
                                         { save() },
                                         note != "Saved to gallery",
                                         true,
-                                        full.height(76.dp),
+                                        full.heightIn(min = 56.dp),
                                     )
-                                    Row(full) {
-                                        Cap(
+                                    Row(full, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        Action(
                                             "Retake",
                                             { send("capture") },
                                             online &&
@@ -908,7 +861,7 @@ fun Remote(a: MainActivity, night: Boolean = isSystemInDarkTheme()) =
                                                 cameras.any { it.id == selected },
                                             modifier = Modifier.weight(1f).height(66.dp),
                                         )
-                                        Cap(
+                                        Action(
                                             "Close",
                                             { closePhoto() },
                                             modifier = Modifier.weight(1f).height(66.dp),
@@ -918,7 +871,7 @@ fun Remote(a: MainActivity, night: Boolean = isSystemInDarkTheme()) =
                             else -> Dashboard(available)
                         }
                     }
-                    if (note.isNotEmpty() && note != "Saved to gallery") {
+                    if (note.isNotEmpty() && note != "Saved to gallery" && note != "PC locked") {
                         Surface(
                             Modifier.align(Alignment.TopCenter)
                                 .widthIn(max = 490.dp)
@@ -927,7 +880,8 @@ fun Remote(a: MainActivity, night: Boolean = isSystemInDarkTheme()) =
                                 .semantics { liveRegion = LiveRegionMode.Polite }
                                 .clickable(onClickLabel = "Dismiss message") { note = "" },
                             color = colors.surface,
-                            shadowElevation = 7.dp,
+                            shadowElevation = 4.dp,
+                            border = BorderStroke(1.dp, line),
                             shape = round,
                         ) {
                             Row(
@@ -946,7 +900,7 @@ fun Remote(a: MainActivity, night: Boolean = isSystemInDarkTheme()) =
                     if (cameras.isEmpty())
                         Text(if (finding) "Scanning…" else "No cameras available")
                     cameras.forEach { lens ->
-                        Cap(
+                        Action(
                             lens.name + " · " + lens.id.take(4),
                             {
                                 send("select", lens.id)
@@ -957,7 +911,7 @@ fun Remote(a: MainActivity, night: Boolean = isSystemInDarkTheme()) =
                             primary = lens.id == selected,
                         )
                     }
-                    Cap("Close", { picker = false })
+                    Action("Close", { picker = false })
                 }
             if (forget)
                 Confirm(

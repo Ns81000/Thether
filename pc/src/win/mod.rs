@@ -77,6 +77,12 @@ unsafe extern "system" fn changed(
 ) {
     NETWORK.fetch_add(1, SeqCst);
 }
+fn device_name() -> String {
+    std::env::var("COMPUTERNAME")
+        .ok()
+        .filter(|n| !n.trim().is_empty() && n.len() <= 63 && !n.contains(char::is_control))
+        .unwrap_or_else(|| "My PC".to_owned())
+}
 struct Pc {
     network: u64,
     auth: std::cell::RefCell<String>,
@@ -98,6 +104,9 @@ impl Host for Pc {
         } else {
             let _ = fs::remove_file(path("phone"));
         }
+    }
+    fn model(&self, label: &str) {
+        let _ = fs::write(path("phone"), label.as_bytes());
     }
     fn online(&self) {
         let _ = fs::write(path("contact"), now().to_string());
@@ -129,7 +138,7 @@ impl Host for Pc {
         unsafe {
             let mut info = SYSTEM_POWER_STATUS::default();
             let locked = ipc::locked();
-            let mut v = json!({"protocol":2,"locked":locked,"uptime":GetTickCount64()/1000,"camera":self.camera,"interactive":locked!=Some(true) && ipc::available(&self.owner)});
+            let mut v = json!({"protocol":3,"computer":device_name(),"locked":locked,"uptime":GetTickCount64()/1000,"camera":self.camera,"interactive":locked!=Some(true) && ipc::available(&self.owner)});
             if GetSystemPowerStatus(&mut info) != 0
                 && info.BatteryFlag != 255
                 && info.BatteryFlag & 128 == 0
