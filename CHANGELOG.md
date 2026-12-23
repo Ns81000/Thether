@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.0 · candidate
+
+- New identity and day and night dashboards. Tap the illustrated PC to refresh.
+- Windows setup offers a restart. Pairing offers optional photos without a persistent checkbox.
+- Independent status updates and camera discovery, confirmed lock state and automatic network recovery.
+- Force is offered immediately with a warning and fresh authentication. Normal requests remain available.
+
 ## 1.0.0 · candidate
 
 - Initial one-phone remote, foreground Android dashboard and Windows automatic service.

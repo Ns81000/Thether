@@ -26,6 +26,43 @@ class RenderTest {
 
     @Test
     @Config(sdk = [33])
+    fun statusCannotAcknowledgeAnAction() {
+        val a = rule.activity
+        rule.runOnIdle {
+            a.paired = true
+            a.active = true
+            val status =
+                org.json
+                    .JSONObject()
+                    .put("uptime", 120)
+                    .put("protocol", 2)
+                    .put("interactive", true)
+                    .put("camera", true)
+            a.busy = "lock"
+            a.receive(status, null)
+            Assert.assertEquals("lock", a.busy)
+            Assert.assertTrue(a.note.isEmpty())
+            a.receive(org.json.JSONObject().put("accepted", true).put("locked", true), null)
+            Assert.assertEquals("PC locked", a.note)
+            Assert.assertFalse(a.interactive || a.allowed)
+            a.receive(status, null)
+            Assert.assertTrue(a.interactive && a.allowed)
+            a.busy = "force-shutdown"
+            a.receive(status, null)
+            Assert.assertEquals("force-shutdown", a.busy)
+            a.receive(org.json.JSONObject().put("accepted", true), null)
+            Assert.assertTrue(a.pendingPower)
+            a.receive(status.put("uptime", 3), null)
+            Assert.assertFalse(a.pendingPower)
+            a.busy = "lock"
+            a.receive(org.json.JSONObject().put("accepted", true), null)
+            Assert.assertEquals("Lock request accepted", a.note)
+            Assert.assertFalse(a.pcLocked)
+        }
+    }
+
+    @Test
+    @Config(sdk = [33])
     fun holdSafety() {
         val enabled = androidx.compose.runtime.mutableStateOf(true)
         var count = 0
@@ -79,6 +116,8 @@ class RenderTest {
         rule.runOnIdle { Assert.assertEquals(0, count) }
         advance(2300)
         control.performTouchInput { up() }
+        rule.runOnIdle { Assert.assertEquals(0, count) }
+        rule.onNodeWithText("Confirm").performClick()
         rule.runOnIdle { Assert.assertEquals(1, count) }
     }
 
@@ -135,6 +174,8 @@ class RenderTest {
             action.performScrollTo().performTouchInput { click() }
             rule.runOnIdle { Assert.assertEquals("", a.note) }
             action.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+            rule.onNodeWithText("Force shutdown").assertHasClickAction()
+            rule.onNodeWithText("Shut Down normally").assertHasClickAction()
             rule.onNodeWithText("Cancel").performClick()
         }
         rule.runOnIdle { a.cameras = emptyList() }

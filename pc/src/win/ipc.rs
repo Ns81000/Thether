@@ -95,6 +95,37 @@ fn connection(owner: &str) -> Result<File> {
         Ok(f)
     }
 }
+// LockWorkStation is asynchronous. Only WTS can confirm the transition.
+pub fn locked() -> Option<bool> {
+    unsafe {
+        let session = WTSGetActiveConsoleSessionId();
+        let mut data = null_mut();
+        let mut n = 0;
+        if session == u32::MAX
+            || WTSQuerySessionInformationW(null_mut(), session, WTSSessionInfoEx, &mut data, &mut n)
+                == 0
+            || data.is_null()
+        {
+            return None;
+        }
+        let result = if n as usize >= size_of::<WTSINFOEXW>() {
+            let info = &*data.cast::<WTSINFOEXW>();
+            if info.Level == 1 {
+                match info.Data.WTSInfoExLevel1.SessionFlags as u32 {
+                    WTS_SESSIONSTATE_LOCK => Some(true),
+                    WTS_SESSIONSTATE_UNLOCK => Some(false),
+                    _ => None,
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        WTSFreeMemory(data.cast());
+        result
+    }
+}
 pub fn available(owner: &str) -> bool {
     request(owner, "ready", "", || true).is_ok_and(|(v, _)| v["unlocked"] == true)
 }

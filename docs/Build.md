@@ -1,4 +1,4 @@
-# Build Tether 1.0.0
+# Build Tether 2.0.0
 
 ```mermaid
 flowchart LR
@@ -37,7 +37,7 @@ Robolectric writes synthetic views under android/app/build/review. The R8 artifa
 
 ## Release discipline
 
-Review a fixed revision and all build inputs. Confirm the wrapper JAR and pinned distribution checksums against Gradle. Regenerate artwork with `python3 scripts/brand.py` using Inkscape and ImageMagick if changed. Inspect both themes, monochrome masks and small icons. Run the credential-free checks and manual acceptance. Keep any live provisioning test on a trusted host with a fresh account-scoped token, unique collision-checked Worker and confirmed removal.
+Review a fixed revision and all build inputs. Confirm the wrapper JAR and pinned distribution checksums against Gradle. Regenerate artwork with `python3 scripts/brand.py` and `python3 scripts/scenery.py` using Inkscape and ImageMagick if changed. Inspect both themes, monochrome masks and small icons. Run the credential-free checks and manual acceptance. Keep any live provisioning test on a trusted host with a fresh account-scoped token, unique collision-checked Worker and confirmed removal.
 
 In an isolated environment sign only the reviewed optimized APK using Android build tools apksigner and a protected PKCS12 store. Supply passwords by secure prompt. Keep keys, passwords and backups outside the checkout and build artifacts. Run `apksigner verify --verbose --print-certs Tether.apk` and compare the signer SHA-256 with the certificate exported independently from the approved alias. Preserve application ID, signing key and increment version code for updates. Test upgrading before distribution. Verify the Windows installer and disclose its signing status. Generate SHA256SUMS after signing, check extracted archives and verify fresh downloads. Keep the complete bundle hash separate. Use a candidate label until physical acceptance.
 

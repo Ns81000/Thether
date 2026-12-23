@@ -92,7 +92,16 @@ class IntegrationTest {
         }
         val (again, after) = open(paired)
         assertEquals(1, after.getInt("captures"))
+        assertTrue(again.command("prepare-restart"))
+        val ticket = take().getString("confirm")
         again.stop()
+        val (fresh, current) = open(paired)
+        assertTrue(current.has("uptime"))
+        assertTrue(fresh.command("force-restart", ticket))
+        assertTrue(take().getBoolean("accepted"))
+        assertTrue(fresh.command("force-restart", ticket))
+        assertTrue(take().has("error"))
+        fresh.stop()
         // The original invitation must fail even with a valid relay credential.
         // The simulator independently asserts the reason before exiting.
         val (_, rejected) = open(invitation)

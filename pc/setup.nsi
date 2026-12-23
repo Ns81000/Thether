@@ -14,16 +14,20 @@ OutFile "Tether-Setup.exe"
 InstallDir "$PROGRAMFILES64\Tether"
 SetCompressor /SOLID lzma
 ShowInstDetails show
-VIProductVersion 1.0.0.0
+VIProductVersion 2.0.0.0
 VIAddVersionKey "ProductName" "Tether"
 VIAddVersionKey "FileDescription" "Tether for Windows 11"
-VIAddVersionKey "FileVersion" "1.0.0"
+VIAddVersionKey "FileVersion" "2.0.0"
 VIAddVersionKey "LegalCopyright" "Tether"
+!define MUI_WELCOMEFINISHPAGE_BITMAP "welcome.bmp"
 !define MUI_WELCOMEPAGE_TITLE "Connect your PC to Tether"
 !define MUI_WELCOMEPAGE_TEXT "Install an automatic Windows service for power and status, plus a hidden session helper for Lock and optional photos.$\r$\n$\r$\nInstall as the PC owner. Have a Cloudflare Free account with workers.dev enabled and a temporary Workers Scripts Edit token ready. Upgrades preserve pairing."
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
-!define MUI_FINISHPAGE_TEXT "Revoke the temporary token. Open Tether from Start to pair. Sign out and back in to start the session helper for Lock and camera access."
+!define MUI_FINISHPAGE_REBOOTLATER_DEFAULT
+!define MUI_FINISHPAGE_TEXT_REBOOT "Restart Windows to finish setting up Lock and Camera. Save your work and revoke any temporary token first. After restart, open Tether from Start."
+!define MUI_FINISHPAGE_TEXT_REBOOTNOW "Restart now when I click Finish"
+!define MUI_FINISHPAGE_TEXT_REBOOTLATER "I will restart later"
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
@@ -111,7 +115,7 @@ Section "Tether"
  ${EndIf}
  WriteUninstaller "$INSTDIR\Uninstall.exe"
  WriteRegStr HKLM "${Key}" "DisplayName" "Tether"
- WriteRegStr HKLM "${Key}" "DisplayVersion" "1.0.0"
+ WriteRegStr HKLM "${Key}" "DisplayVersion" "2.0.0"
  WriteRegStr HKLM "${Key}" "InstallLocation" "$INSTDIR"
  WriteRegStr HKLM "${Key}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Run" "TetherPC" '"$INSTDIR\Tether.exe" session'
@@ -142,6 +146,8 @@ Section "Tether"
  MessageBox MB_ICONSTOP "Existing files or service conflict. Close Tether or restart Windows before retrying."
  Abort
  done:
+ IfSilent +2
+ SetRebootFlag true
  SetErrorLevel 0
 SectionEnd
 

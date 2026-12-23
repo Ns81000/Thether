@@ -11,6 +11,9 @@ thread_local! {
 }
 fn label(h: HWND, id: i32, s: &str) {
     unsafe {
+        if text(h, id) == s {
+            return;
+        }
         SetDlgItemTextW(h, id, w(s).as_ptr());
     }
 }
@@ -89,20 +92,44 @@ fn tick(h: HWND, c: &Config) {
         h,
         12,
         &format!(
-            "{state}   •   v1.0.0\r\n{}",
+            "{state}   •   v2.0.0\r\n{}",
             c.host.trim_start_matches("wss://")
         ),
     );
     label(h, 20, if c.paused { "Resume" } else { "Pause" });
-    unsafe {
-        SendDlgItemMessageW(h, 23, BM_SETCHECK, c.camera as usize, 0);
-    }
-    enabled(h, 23, c.until == 0 && !c.auth.is_empty());
+    let paired = c.until == 0 && !c.auth.is_empty();
+    label(
+        h,
+        23,
+        if c.camera {
+            "Turn off photos"
+        } else {
+            "Allow photos"
+        },
+    );
+    enabled(h, 23, paired);
+    label(
+        h,
+        30,
+        if !paired {
+            "Pair your phone\r\n\r\nChoose Pair new phone, then scan the QR code in Tether on Android. Check the matching codes on both screens."
+        } else if c.paused {
+            "Remote access paused\r\n\r\nResume to reconnect. Your pairing and camera preference are saved."
+        } else if c.camera {
+            "Photos allowed\r\n\r\nOnly an unlocked owner session can take a photo. A banner appears on this PC during each capture."
+        } else {
+            "Photos off\r\n\r\nStatus and power work before sign-in. Lock requires your Windows session. Allow photos to enable the camera while you are unlocked."
+        },
+    );
     enabled(h, 21, !c.host.is_empty());
     let pairing = PAIR.with_borrow(|p| p.as_ref() == Some(&c.auth)) && c.until > now();
     unsafe {
-        ShowWindow(GetDlgItem(h, 30), if pairing { SW_HIDE } else { SW_SHOW });
-        ShowWindow(GetDlgItem(h, 24), if pairing { SW_SHOW } else { SW_HIDE });
+        for id in [30, 23] {
+            ShowWindow(GetDlgItem(h, id), if pairing { SW_HIDE } else { SW_SHOW });
+        }
+        for id in [24, 25, 26, 27] {
+            ShowWindow(GetDlgItem(h, id), if pairing { SW_SHOW } else { SW_HIDE });
+        }
     }
     enabled(h, 22, !c.auth.is_empty());
     enabled(h, 29, !c.host.is_empty());
@@ -116,22 +143,19 @@ fn tick(h: HWND, c: &Config) {
             h,
             25,
             &format!(
-                "Scan in Tether • {} s left\r\n\r\nOnly confirm if your phone displays this same code:\r\n\r\n{}",
+                "Scan in Tether • {} s left\r\n\r\nCheck all eight characters on both screens:\r\n\r\n{}",
                 c.until.saturating_sub(now()),
                 code.to_uppercase()
             ),
         );
     } else if PAIR.take().is_some() {
         bitmap(h, None);
-        label(
-            h,
-            25,
-            if c.until == 0 && !c.auth.is_empty() {
-                "Phone paired. Enable remote photos above if wanted."
-            } else {
-                "Pairing ended. Start again to get a fresh code."
-            },
-        )
+        if paired && !c.camera {
+            // Only the management window that showed this invitation offers photos.
+            unsafe {
+                PostMessageW(h, WM_APP, 0, 0);
+            }
+        }
     }
     enabled(h, 26, code.len() == 8);
     enabled(h, 27, pairing);
@@ -164,16 +188,28 @@ fn manage(h: HWND, id: i32) -> Result<()> {
             }
             c.revoke()
         }
-        23 => {
-            c.camera = !c.camera;
-            if c.camera
-                && !ask(
-                    h,
-                    "Allow still photos from the paired phone while this Windows session is unlocked? A banner will appear during use.",
-                )
-            {
+        23 | 31 => {
+            if c.until != 0 || c.auth.is_empty() || (id == 31 && c.camera) {
                 return Ok(());
             }
+            if !c.camera {
+                drop(_lock);
+                if !ask(
+                    h,
+                    "Allow still photos from the paired phone while this Windows session is unlocked? A banner will appear during use.",
+                ) {
+                    return Ok(());
+                }
+                let _guard = guard()?;
+                let mut latest = read()?;
+                if latest.auth == c.auth && latest.until == 0 {
+                    latest.camera = true;
+                    write(&latest)?;
+                    tick(h, &latest);
+                }
+                return Ok(());
+            }
+            c.camera = false;
         }
         26 => {
             let code = VERIFY.take();
@@ -210,10 +246,182 @@ fn manage(h: HWND, id: i32) -> Result<()> {
     tick(h, &c);
     Ok(())
 }
-unsafe extern "system" fn dialog(h: HWND, msg: u32, wp: usize, _: isize) -> isize {
+const INK: u32 = 0x482410;
+const BLUE: u32 = 0xdb4f17;
+fn header(h: HWND, setup: bool) {
+    unsafe {
+        let mut ps = PAINTSTRUCT::default();
+        let dc = BeginPaint(h, &mut ps);
+        let mut area = RECT {
+            left: 0,
+            top: 0,
+            right: 330,
+            bottom: if setup { 98 } else { 87 },
+        };
+        MapDialogRect(h, &mut area);
+        let width = area.right;
+        let ht = area.bottom;
+        let instance = GetModuleHandleW(null());
+        let bmp = LoadBitmapW(instance, 200usize as _);
+        let src = CreateCompatibleDC(dc);
+        let old = SelectObject(src, bmp);
+        let mut info = BITMAP::default();
+        GetObjectW(
+            bmp,
+            std::mem::size_of::<BITMAP>() as _,
+            (&mut info as *mut BITMAP).cast(),
+        );
+        SetStretchBltMode(dc, HALFTONE);
+        StretchBlt(
+            dc,
+            0,
+            0,
+            width,
+            ht,
+            src,
+            0,
+            0,
+            info.bmWidth,
+            info.bmHeight,
+            SRCCOPY,
+        );
+        SelectObject(src, old);
+        DeleteDC(src);
+        DeleteObject(bmp);
+        let x = width / 20;
+        let icon = LoadIconW(instance, 1usize as _);
+        DrawIconEx(
+            dc,
+            x,
+            ht * 27 / 100,
+            icon,
+            ht / 4,
+            ht / 4,
+            0,
+            null_mut(),
+            DI_NORMAL,
+        );
+        SetBkMode(dc, TRANSPARENT as _);
+        SetTextColor(dc, INK);
+        let sub = if !setup {
+            "My PC"
+        } else if DELETE.get() {
+            "Remove cloud relay"
+        } else {
+            "Connect to Cloudflare"
+        };
+        for (s, left, top, size, bold) in [
+            ("Tether", x + ht / 3, ht / 4, ht / 4, 700),
+            (sub, x, ht * 59 / 100, ht / 8, 500),
+        ] {
+            let font = CreateFontW(
+                -size,
+                0,
+                0,
+                0,
+                bold,
+                0,
+                0,
+                0,
+                DEFAULT_CHARSET as _,
+                0,
+                0,
+                CLEARTYPE_QUALITY as _,
+                0,
+                w("Segoe UI").as_ptr(),
+            );
+            let old = SelectObject(dc, font);
+            let t = w(s);
+            TextOutW(dc, left, top, t.as_ptr(), (t.len() - 1) as _);
+            SelectObject(dc, old);
+            DeleteObject(font);
+        }
+        EndPaint(h, &ps);
+    }
+}
+fn button(item: &windows_sys::Win32::UI::Controls::DRAWITEMSTRUCT) {
+    use windows_sys::Win32::UI::Controls::{
+        ODS_DISABLED, ODS_FOCUS, ODS_NOFOCUSRECT, ODS_SELECTED,
+    };
+    unsafe {
+        let dc = item.hDC;
+        let mut r = item.rcItem;
+        let primary = matches!(item.CtlID, 1 | 21 | 26);
+        let (bg, fg) = if item.itemState & ODS_DISABLED != 0 {
+            (0xf8f6f3, 0x907e70)
+        } else if item.itemState & ODS_SELECTED != 0 {
+            (0xb04013, 0xffffff)
+        } else if primary {
+            (BLUE, 0xffffff)
+        } else {
+            (0xfff3e9, INK)
+        };
+        FillRect(dc, &r, GetSysColorBrush(COLOR_WINDOW));
+        let brush = CreateSolidBrush(bg);
+        let saved = SaveDC(dc);
+        let font = CreateFontW(
+            -(r.bottom - r.top) * 35 / 100,
+            0,
+            0,
+            0,
+            if primary { 600 } else { 500 },
+            0,
+            0,
+            0,
+            DEFAULT_CHARSET as _,
+            0,
+            0,
+            CLEARTYPE_QUALITY as _,
+            0,
+            w("Segoe UI").as_ptr(),
+        );
+        SelectObject(dc, font);
+        SelectObject(dc, brush);
+        SelectObject(dc, GetStockObject(NULL_PEN));
+        let radius = (r.bottom - r.top) / 2;
+        RoundRect(dc, r.left, r.top, r.right, r.bottom, radius, radius);
+        SetTextColor(dc, fg);
+        SetBkMode(dc, TRANSPARENT as _);
+        let mut value = [0; 96];
+        let count = GetWindowTextW(item.hwndItem, value.as_mut_ptr(), 96);
+        DrawTextW(
+            dc,
+            value.as_mut_ptr(),
+            count,
+            &mut r,
+            DT_SINGLELINE | DT_VCENTER | DT_CENTER,
+        );
+        if item.itemState & (ODS_FOCUS | ODS_NOFOCUSRECT) == ODS_FOCUS {
+            InflateRect(&mut r, -5, -5);
+            DrawFocusRect(dc, &r);
+        }
+        RestoreDC(dc, saved);
+        DeleteObject(font);
+        DeleteObject(brush);
+    }
+}
+
+unsafe extern "system" fn dialog(h: HWND, msg: u32, wp: usize, lp: isize) -> isize {
     unsafe {
         let setup = !GetDlgItem(h, 10).is_null();
         match msg {
+            WM_PAINT => {
+                header(h, setup);
+                1
+            }
+            WM_DRAWITEM if lp != 0 => {
+                button(&*(lp as *const windows_sys::Win32::UI::Controls::DRAWITEMSTRUCT));
+                1
+            }
+            WM_CTLCOLORDLG | WM_CTLCOLORSTATIC => {
+                SetTextColor(wp as _, INK);
+                SetBkColor(wp as _, 0xffffff);
+                GetSysColorBrush(COLOR_WINDOW) as _
+            }
+            WM_APP if !setup => {
+                let _ = manage(h, 31);
+                1
+            }
             WM_INITDIALOG => {
                 let icon = LoadIconW(GetModuleHandleW(null()), 1usize as _);
                 SendMessageW(h, WM_SETICON, ICON_BIG as _, icon as _);

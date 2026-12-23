@@ -120,7 +120,8 @@ impl Host for Pc {
     fn status(&self) -> Value {
         unsafe {
             let mut info = SYSTEM_POWER_STATUS::default();
-            let mut v = json!({"uptime":GetTickCount64()/1000,"camera":self.camera,"interactive":ipc::available(&self.owner)});
+            let locked = ipc::locked();
+            let mut v = json!({"protocol":2,"locked":locked,"uptime":GetTickCount64()/1000,"camera":self.camera,"interactive":locked!=Some(true) && ipc::available(&self.owner)});
             if GetSystemPowerStatus(&mut info) != 0
                 && info.BatteryFlag != 255
                 && info.BatteryFlag & 128 == 0
@@ -147,6 +148,18 @@ impl Host for Pc {
             let (mut v, b) = ipc::request(&self.owner, local, id, || self.alive())?;
             if !self.alive() {
                 return Err("changed".into());
+            }
+            if op == "lock" && v["accepted"] == true {
+                for _ in 0..12 {
+                    if ipc::locked() == Some(true) {
+                        v["locked"] = json!(true);
+                        break;
+                    }
+                    if !self.alive() {
+                        return Err("revoked".into());
+                    }
+                    thread::sleep(Duration::from_millis(75));
+                }
             }
             if op == "scan" {
                 v["selected"] = json!(c.selected)

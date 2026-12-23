@@ -55,13 +55,12 @@ class RemoteTest {
         rule.runOnIdle {
             a.online = true
             a.busy = "restart"
-            a.force = "restart"
         }
         rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
         rule.runOnIdle {
             assertFalse(a.online)
-            assertTrue(a.busy.isEmpty() && a.force.isEmpty())
+            assertTrue(a.busy.isEmpty() && !a.online)
             assertTrue(a.note.contains("unknown"))
         }
     }

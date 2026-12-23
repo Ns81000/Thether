@@ -101,22 +101,54 @@ pub trait Host {
     fn action(&self, op: &str, id: &str) -> Result<(Value, Vec<u8>)>;
     fn online(&self) {}
 }
+struct Approval {
+    action: String,
+    session: String,
+    owner: String,
+    ticket: String,
+    issued: Instant,
+}
 #[derive(Default)]
 pub struct Power {
-    pending: Option<(String, Instant, String)>,
+    approval: Option<Approval>,
+    accepted: Option<Instant>,
 }
 impl Power {
-    fn permit(&self, op: &str, session: &str) -> bool {
-        let Some((base, start, previous)) = &self.pending else {
-            return !op.starts_with("force");
-        };
-        let age = start.elapsed().as_secs();
-        if op.starts_with("force") {
-            return previous != session
-                && (30..180).contains(&age)
-                && op == format!("force-{base}");
+    fn cooling_down(&self) -> bool {
+        self.accepted
+            .is_some_and(|t| t.elapsed() < Duration::from_secs(15))
+    }
+    fn prepare(&mut self, action: &str, session: &str, owner: &str) -> Value {
+        if self.cooling_down() {
+            return json!({"error":"Power request already accepted"});
         }
-        age >= 180
+        let ticket = key();
+        self.approval = Some(Approval {
+            action: action.into(),
+            session: session.into(),
+            owner: hash(owner),
+            ticket: ticket.clone(),
+            issued: Instant::now(),
+        });
+        json!({"confirm":ticket})
+    }
+    // A force confirmation is single use, bound to the paired phone and action.
+    // Require a separate authenticated Noise session, even for the same phone.
+    fn permit(&mut self, op: &str, session: &str, owner: &str, ticket: &str) -> bool {
+        let approval = self.approval.take();
+        if self.cooling_down() {
+            return false;
+        }
+        let Some(action) = op.strip_prefix("force-") else {
+            return true;
+        };
+        approval.is_some_and(|a| {
+            a.action == action
+                && a.session != session
+                && a.owner == hash(owner)
+                && a.issued.elapsed() < Duration::from_secs(60)
+                && bool::from(a.ticket.as_bytes().ct_eq(ticket.as_bytes()))
+        })
     }
 }
 #[derive(Deserialize)]
@@ -129,7 +161,10 @@ struct Request {
 }
 fn request(data: &[u8]) -> Result<Request> {
     let cmd: Request = serde_json::from_slice(data)?;
-    let valid_id = if matches!(cmd.op.as_str(), "capture" | "select") {
+    let valid_id = if matches!(
+        cmd.op.as_str(),
+        "capture" | "select" | "force-restart" | "force-shutdown"
+    ) {
         cmd.id.len() == 64 && cmd.id.bytes().all(|b| b.is_ascii_hexdigit())
     } else {
         cmd.id.is_empty()
@@ -267,18 +302,19 @@ pub fn run(c: &mut Config, h: &impl Host, power: &mut Power) -> Result<()> {
         let mut photo = vec![];
         let response = match op {
             "status" => h.status(),
+            "prepare-restart" | "prepare-shutdown" => power.prepare(&op[8..], &session, &c.auth),
             "lock" | "scan" | "capture" | "select" | "restart" | "shutdown" | "force-restart"
             | "force-shutdown" => {
                 let is_power = op.contains("restart") || op.contains("shutdown");
-                if is_power && !power.permit(op, &session) {
-                    json!({"error":"Power request unavailable or in progress"})
+                if is_power && !power.permit(op, &session, &c.auth, &cmd.id) {
+                    json!({"error":"Confirmation expired or power request already in progress"})
                 } else if matches!(op, "scan" | "capture" | "select") && !c.camera {
                     json!({"error":"Enable camera access on the PC"})
                 } else {
                     match h.action(op, &cmd.id) {
                         Ok((v, b)) => {
-                            if is_power && (v["accepted"] == true || v["blocked"] == true) {
-                                power.pending = Some((op.into(), Instant::now(), session.clone()))
+                            if is_power && v["accepted"] == true {
+                                power.accepted = Some(Instant::now())
                             }
                             photo = b;
                             v
@@ -392,19 +428,34 @@ mod tests {
                 .is_err()
             );
         }
+    }
+    #[test]
+    fn force_is_explicit_fresh_bound_and_single_use() {
         let mut p = Power::default();
-        assert!(!p.permit("force-restart", "a"));
-        p.pending = Some((
-            "restart".into(),
-            Instant::now() - Duration::from_secs(31),
-            "a".into(),
+        assert!(!p.permit("force-restart", "b", "owner", ""));
+        for (op, session, owner) in [
+            ("force-shutdown", "b", "owner"),
+            ("force-restart", "a", "owner"),
+            ("force-restart", "b", "other"),
+        ] {
+            let v = p.prepare("restart", "a", "owner");
+            assert!(!p.permit(op, session, owner, v["confirm"].as_str().unwrap()));
+        }
+        let v = p.prepare("restart", "a", "owner");
+        p.approval.as_mut().unwrap().issued -= Duration::from_secs(61);
+        assert!(!p.permit(
+            "force-restart",
+            "b",
+            "owner",
+            v["confirm"].as_str().unwrap()
         ));
-        assert!(
-            !p.permit("restart", "b")
-                && !p.permit("force-restart", "a")
-                && !p.permit("force-shutdown", "b")
-                && p.permit("force-restart", "b")
-        );
+        let v = p.prepare("restart", "a", "owner");
+        let ticket = v["confirm"].as_str().unwrap();
+        assert!(p.permit("force-restart", "b", "owner", ticket));
+        assert!(!p.permit("force-restart", "c", "owner", ticket));
+        p.accepted = Some(Instant::now());
+        assert!(!p.permit("restart", "d", "owner", ""));
+        assert!(p.prepare("shutdown", "d", "owner")["error"].is_string());
     }
     #[test]
     #[ignore = "requires local relay"]
@@ -442,7 +493,8 @@ mod tests {
                         self.captures.set(self.captures.get() + 1);
                         (json!({"bytes":65000}), vec![5; 65000])
                     }
-                    "lock" => (json!({"accepted":true}), vec![]),
+                    "lock" => (json!({"accepted":true,"locked":true}), vec![]),
+                    "force-restart" => (json!({"accepted":true}), vec![]),
                     _ => (json!({"error":"refused"}), vec![]),
                 })
             }
