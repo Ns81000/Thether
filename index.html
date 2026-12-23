@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      name="description"
+      content="Control your Windows PC from Android with Tether. Pair by QR code, use your own encrypted relay, and download every Tether release."
+    />
+    <meta name="theme-color" content="#fafbff" />
+    <title>Tether — Your PC, within reach</title>
+    <link rel="canonical" href="https://ns81000.github.io/Thether/" />
+    <link rel="icon" type="image/svg+xml" href="assets/app.svg" />
+    <link rel="apple-touch-icon" href="assets/app.png" />
+    <link rel="preload" href="assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="main.js"></script>
+  </head>
+  <body>
+    <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7" /></symbol>
+      <symbol id="ext" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13" /></symbol>
+      <symbol id="down" viewBox="0 0 24 24"><path d="M12 3v13m-6-6 6 6 6-6M4 16v5h16v-5" /></symbol>
+      <symbol id="win" viewBox="0 0 24 24">
+        <path fill="currentColor" stroke="none" d="M2 2h9v9H2zm11 0h9v9h-9zM2 13h9v9H2zm11 0h9v9h-9z" />
+      </symbol>
+      <symbol id="droid" viewBox="0 0 24 24">
+        <path d="M7.3 8 5 4m11.7 4L19 4" stroke-width="1.5" />
+        <path
+          fill="currentColor"
+          stroke="none"
+          fill-rule="evenodd"
+          d="M.6 18a11.4 11.4 0 0 1 22.8 0ZM6 13.5a1.15 1.15 0 1 0 2.3 0 1.15 1.15 0 1 0-2.3 0Zm9.7 0a1.15 1.15 0 1 0 2.3 0 1.15 1.15 0 1 0-2.3 0Z"
+        />
+      </symbol>
+      <symbol id="sun" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="4" />
+        <path
+          d="M12 1v3m0 16v3M1 12h3m16 0h3M4.2 4.2l2.1 2.1m11.4 11.4 2.1 2.1M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"
+        />
+      </symbol>
+      <symbol id="moon" viewBox="0 0 24 24">
+        <path d="M20.8 14.2A9.2 9.2 0 0 1 9.8 3.2a9.1 9.1 0 1 0 11 11Z" />
+      </symbol>
+      <symbol id="menu-icon" viewBox="0 0 24 24"><path d="M3 8h18M3 16h18" /></symbol>
+      <symbol id="x" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5" /></symbol>
+      <symbol id="expand" viewBox="0 0 24 24">
+        <path d="M14 4h6v6m-6 10h6v-6M4 14v6h6M4 10V4h6" />
+      </symbol>
+      <symbol id="check" viewBox="0 0 24 24">
+        <path d="M12 22C5 19.5 4 13 4 5l8-3 8 3c0 8-1 14.5-8 17Z" />
+        <path d="m8.5 11.5 2.5 2.5 4.5-5" />
+      </symbol>
+    </svg>
+    <header id="top">
+      <div class="wrap nav">
+        <a class="brand" href="#top" aria-label="Tether home"><span class="glyph"></span>Tether</a>
+        <nav id="nav" aria-label="Main">
+          <a href="#overview">Overview</a><a href="#setup">Setup</a><a href="#releases">Releases</a>
+          <a href="https://github.com/Ns81000/Thether"
+            >GitHub <svg><use href="#ext" /></svg
+          ></a>
+        </nav>
+        <div class="tools">
+          <button class="circle" id="theme" aria-label="Switch to dark theme">
+            <svg><use href="#moon" /></svg>
+          </button>
+          <a class="button small" href="#v3.0.0"
+            >Download <svg><use href="#down" /></svg
+          ></a>
+          <button
+            class="circle"
+            id="menu"
+            aria-expanded="false"
+            aria-controls="nav"
+            aria-label="Navigation"
+          >
+            <svg><use href="#menu-icon" /></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+    <main>
+      <section class="hero" id="overview" aria-labelledby="headline">
+        <svg class="wave" viewBox="0 0 1440 680" preserveAspectRatio="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="flow">
+              <stop stop-color="var(--blue)" stop-opacity=".09" />
+              <stop offset=".35" stop-color="var(--blue)" stop-opacity=".24" />
+              <stop offset=".72" stop-color="#6a88ff" stop-opacity=".56" />
+              <stop offset="1" stop-color="var(--blue)" stop-opacity=".26" />
+            </linearGradient>
+          </defs>
+          <g id="threads" stroke="url(#flow)" fill="none" stroke-width="1"></g>
+        </svg>
+        <div class="wrap stage">
+          <div class="intro">
+            <a class="version" href="#v3.0.0"
+              ><i></i>Tether 3.0.0 <span>What’s new</span><svg><use href="#arrow" /></svg
+            ></a>
+            <h1 id="headline">Your PC,<br /><em>within reach.</em></h1>
+            <p>Check, lock or restart your Windows PC from your Android phone, wherever you are.</p>
+          </div>
+          <div class="devices" aria-label="Tether app previews">
+            <button class="pc" aria-label="Enlarge Windows screenshot">
+              <img
+                src="assets/3.0.0/connected.png"
+                alt="Tether on Windows with Pixel 8 connected and camera access enabled"
+                fetchpriority="high"
+              />
+            </button>
+            <button class="phone" aria-label="Enlarge Android screenshot">
+              <span class="glass"
+                ><span class="status" aria-hidden="true"
+                  ><i></i
+                  ><svg viewBox="0 0 45 12">
+                    <path fill="currentColor" stroke="none" d="M1 3Q7-1 13 3L7 10ZM16 10l10-8v8Z" />
+                    <rect x="30" y="2" width="12" height="8" rx="2" />
+                    <path d="M44 5v2" />
+                    <rect x="32" y="4" width="7" height="4" fill="currentColor" stroke="none" /></svg
+                ></span>
+                <img
+                  src="assets/3.0.0/light.png"
+                  alt="Android dashboard with uptime, battery, lock, camera and power controls"
+                  fetchpriority="high" /><span class="handle"></span
+              ></span>
+            </button>
+          </div>
+          <div id="downloads">
+            <div class="actions">
+              <a
+                class="button"
+                href="https://github.com/Ns81000/Thether/releases/download/v3.0.0/Tether-Setup.exe"
+                ><svg><use href="#win" /></svg>Windows <span>11</span></a
+              >
+              <a
+                class="button outline"
+                href="https://github.com/Ns81000/Thether/releases/download/v3.0.0/Tether.apk"
+                ><svg><use href="#droid" /></svg>Android <span>APK</span></a
+              >
+            </div>
+            <div class="meta">
+              Windows 11 x64 · Android 11+
+              <a href="#v3.0.0"
+                >All files <svg><use href="#arrow" /></svg
+              ></a>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="setup" class="wrap section">
+        <div class="heading">
+          <div>
+            <div class="eyebrow">Setup</div>
+            <h2>Connect your devices.</h2>
+          </div>
+          <a class="link" href="https://github.com/Ns81000/Thether/blob/v3.0.0/docs/Start.md"
+            >Illustrated setup guide <svg><use href="#ext" /></svg
+          ></a>
+        </div>
+        <div class="walk">
+          <div id="steps">
+            <details open>
+              <summary>Set up your relay</summary>
+              <p>
+                Use a Cloudflare Free account with workers.dev enabled. Run the Windows installer as the
+                owner, enter a temporary Workers Scripts Edit token, then revoke it. Save your work and
+                restart.
+              </p>
+            </details>
+            <details>
+              <summary>Pair in person</summary>
+              <p>
+                Choose Pair phone on Windows. Open Tether on Android, scan the QR code within two minutes
+                and compare all eight characters before confirming.
+              </p>
+            </details>
+            <details>
+              <summary>Try your first lock</summary>
+              <p>
+                Leave the PC awake and online. Switch your phone to mobile data and tap Lock PC. Photos
+                require separate consent on the unlocked PC. Forced power actions can discard unsaved
+                work.
+              </p>
+            </details>
+          </div>
+          <button class="viewer" id="walkthrough" aria-label="Enlarge setup screenshot">
+            <img src="assets/3.0.0/setup.png" alt="Local Windows relay setup" loading="lazy" /><svg>
+              <use href="#expand" />
+            </svg>
+          </button>
+        </div>
+        <div class="notice">
+          <svg><use href="#check" /></svg>
+          <p>
+            Verify
+            <a href="https://github.com/Ns81000/Thether/releases/download/v3.0.0/SHA256SUMS"
+              >checksums</a
+            >
+            before installation. Windows installers are unsigned. Android APKs are signed and require
+            sideloading. Read the
+            <a href="https://github.com/Ns81000/Thether/blob/v3.0.0/docs/Security.md">security notes</a>
+            and
+            <a href="https://github.com/Ns81000/Thether/blob/v3.0.0/docs/Acceptance.md"
+              >physical test checklist</a
+            >.
+          </p>
+        </div>
+      </section>
+      <section id="releases" class="section">
+        <div class="wrap">
+          <div class="heading">
+            <div>
+              <div class="eyebrow">Release archive</div>
+              <h2>Every version of Tether.</h2>
+            </div>
+            <a class="link" href="https://github.com/Ns81000/Thether/releases"
+              >GitHub releases <svg><use href="#ext" /></svg
+            ></a>
+          </div>
+          <div id="versions" aria-label="Choose a version"></div>
+          <div id="release"></div>
+          <noscript
+            ><p>
+              Download <a href="https://github.com/Ns81000/Thether/releases/tag/v3.0.0">3.0.0</a>,
+              <a href="https://github.com/Ns81000/Thether/releases/tag/v2.1.0">2.1.0</a>,
+              <a href="https://github.com/Ns81000/Thether/releases/tag/v2.0.0">2.0.0</a> or
+              <a href="https://github.com/Ns81000/Thether/releases/tag/v1.0.0">1.0.0</a>.
+            </p></noscript
+          >
+          <p class="caption">
+            Screens show simulated devices. Versioned source and release notes describe each build’s
+            validation status.
+          </p>
+        </div>
+      </section>
+    </main>
+    <footer class="wrap">
+      <a class="brand" href="#top"><span class="glyph"></span>Tether</a
+      ><a href="https://github.com/Ns81000/Thether/blob/main/LICENSE">MIT license</a
+      ><a href="https://github.com/Ns81000/Thether">Source code</a><a href="#top">Back to top ↑</a>
+    </footer>
+    <dialog aria-labelledby="light-title">
+      <div class="dialog-bar">
+        <span id="light-title"></span
+        ><button class="circle" aria-label="Close preview" id="close">
+          <svg><use href="#x" /></svg>
+        </button>
+      </div>
+      <img id="light-image" alt="" />
+      <div class="pager" id="light-pages"></div>
+    </dialog>
+  </body>
+</html>
