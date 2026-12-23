@@ -1,0 +1,143 @@
+package io.tether
+
+import android.graphics.Bitmap
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.unit.Density
+import androidx.core.view.drawToBitmap
+import java.io.File
+import org.junit.*
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class RenderTest {
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+
+    @Test @Config(sdk = [30], qualifiers = "w320dp-h620dp-xhdpi") fun compact() = render("compact")
+
+    @Test @Config(sdk = [33], qualifiers = "w430dp-h920dp-xhdpi") fun large() = render("large")
+
+    @Test
+    @Config(sdk = [33])
+    fun holdSafety() {
+        val enabled = androidx.compose.runtime.mutableStateOf(true)
+        var count = 0
+        fun advance(ms: Long) {
+            val from = android.os.SystemClock.uptimeMillis()
+            rule.mainClock.advanceTimeBy(ms)
+            val remaining = ms - (android.os.SystemClock.uptimeMillis() - from)
+            if (remaining > 0)
+                org.robolectric.shadows.ShadowLooper.idleMainLooper(
+                    remaining,
+                    java.util.concurrent.TimeUnit.MILLISECONDS,
+                )
+            rule.mainClock.advanceTimeByFrame()
+        }
+        val a = rule.activity
+        rule.runOnIdle { a.setContent { Power("Restart", enabled.value) { count++ } } }
+        val control = rule.onNodeWithText("Restart")
+        control.performTouchInput { down(center) }
+        advance(600)
+        control.performTouchInput { up() }
+        control.performTouchInput {
+            down(center)
+            moveTo(androidx.compose.ui.geometry.Offset(-15f, -15f))
+        }
+        advance(2300)
+        control.performTouchInput { up() }
+        control.performTouchInput { down(center) }
+        advance(400)
+        rule.runOnIdle { enabled.value = false }
+        advance(2400)
+        control.performTouchInput { up() }
+        rule.runOnIdle {
+            Assert.assertEquals(0, count)
+            enabled.value = true
+        }
+        // A system interruption and a stale accessibility dialog must both cancel.
+        control.performTouchInput { down(center) }
+        advance(1100)
+        control.performTouchInput { cancel() }
+        advance(1500)
+        control.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        rule.onNodeWithText("Confirm").assertIsDisplayed()
+        rule.runOnIdle { enabled.value = false }
+        rule.onNodeWithText("Confirm").assertDoesNotExist()
+        rule.runOnIdle {
+            Assert.assertEquals(0, count)
+            enabled.value = true
+        }
+        control.performTouchInput { down(center) }
+        advance(1950)
+        rule.runOnIdle { Assert.assertEquals(0, count) }
+        advance(2300)
+        control.performTouchInput { up() }
+        rule.runOnIdle { Assert.assertEquals(1, count) }
+    }
+
+    private fun render(size: String) {
+        val a = rule.activity
+        rule.onNodeWithText("Scan QR code").assertHasClickAction()
+        fun snapshot(name: String) {
+            rule.waitForIdle()
+            rule.runOnIdle {
+                val file = File("build/review/$size-$name.png")
+                requireNotNull(file.parentFile).mkdirs()
+                file.outputStream().use {
+                    check(
+                        a.window.decorView
+                            .drawToBitmap()
+                            .compress(Bitmap.CompressFormat.PNG, 100, it)
+                    )
+                }
+            }
+        }
+        snapshot("pair")
+        rule.runOnIdle { a.paired = true }
+        rule.onNodeWithText("Unlock").assertHasClickAction()
+        snapshot("lock")
+        rule.runOnIdle {
+            a.active = true
+            a.paired = true
+            a.status = "Online"
+            a.online = true
+            a.interactive = true
+            a.uptime = 32678
+            a.allowed = true
+            a.cameras = listOf(Lens("1fcc", "Desk camera"))
+            a.selected = "1fcc"
+            a.battery = "84% · Charging"
+        }
+        for (night in listOf(false, true)) {
+            rule.runOnIdle {
+                a.setContent {
+                    val d = LocalDensity.current
+                    CompositionLocalProvider(
+                        LocalDensity provides
+                            Density(d.density, if (night && size == "compact") 1.45f else 1f)
+                    ) {
+                        Remote(a, night)
+                    }
+                }
+            }
+            rule.waitForIdle()
+            rule.onNodeWithText("Lock PC").assertIsDisplayed()
+            rule.onNodeWithText("Shut Down").assertHasClickAction()
+            snapshot(night.toString())
+            val action = rule.onNodeWithText("Shut Down")
+            action.performScrollTo().performTouchInput { click() }
+            rule.runOnIdle { Assert.assertEquals("", a.note) }
+            action.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+            rule.onNodeWithText("Cancel").performClick()
+        }
+        rule.runOnIdle { a.cameras = emptyList() }
+        rule.onNodeWithText("Capture").assertIsNotEnabled()
+    }
+}

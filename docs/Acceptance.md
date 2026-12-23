@@ -1,0 +1,22 @@
+# Five-minute check after setup
+
+Use a test PC with saved work. Stop at any unexpected result.
+
+- **0–1 min** Switch the phone to mobile data. Pair, compare codes and confirm. Check uptime and battery. Open recent apps and confirm no sensitive preview. Verify screenshots are blocked.
+- **1–2 min** Background for 31 seconds and check reauthentication. Lock the phone and check again. Pause and resume from Windows. Verify stale values disappear and controls disable.
+- **2–3 min** Confirm photos are unavailable before consent. Enable locally. Verify camera name, hardware light and local banner on Capture. Test Close, Retake and Save. Check that only the explicit save appears in the gallery.
+- **3–4 min** Disconnect the selected camera. Confirm no silent fallback. Check a short power press and dragging away send nothing. With TalkBack check the confirmation and cancel it. Test Lock while physically present and sign back in.
+- **4–5 min** Revoke the phone on Windows. Confirm the phone cannot reconnect. Check code expiry separately and repeat pairing. Verify versions and record the Android certificate SHA-256.
+
+Allow additional time for sleep/resume, network changes, reboot before sign-in, refusal, force warning, upgrade and removal. Only test a real power request on a disposable PC with everyone signed out or prepared for interruption.
+
+## Extended checks before relying on the candidate
+
+Record pass, fail or pending with versions and conditions. Keep identifying details private.
+
+- Fresh Windows 11 x64 and Android 11 or 13. Verify the same owner at UAC. Reject mismatched codes and let a QR expire. Replace a phone and check that the former phone stays revoked and consent resets.
+- Boot without internet. Restore networking before sign-in, check status and confirm that interactive controls stay disabled. Switch Windows users and check the helper remains bound to the original owner. Test a long outage, sleep and wake, a relay interruption and network changes. Confirm no command repeats.
+- Try denied permissions, a busy camera, duplicate names, hardware shutter, portrait orientation and a lock during capture. Verify the local banner, OS indicator, cleanup, and helper recovery after timeout without repeating a capture. No unintended saved files.
+- Check light and dark, large text, TalkBack and reduced motion. Measure ten idle minutes connected and ten offline separately with scripts/measure-pc.ps1 elevated in the source tree. Record CPU, private working set, network bytes and recovery latency. Check growth over repeated sessions.
+- On dedicated hardware only, verify ordinary refusal, fresh authorization for force, cancellation and an unknown outcome on disconnect. Check manual upgrade preserves settings. Check failed installation rollback, relay identity before deletion, verified absence, token revocation, uninstallation and removal of startup and service entries.
+- With consent enabled, select the second camera and close the app without capturing. Reopen and authenticate. Confirm the exact device is retained. Remove it, return to the picker and verify Capture stays disabled until an explicit choice. With a photo in progress, revoke consent or lock Windows. Confirm the camera closes and no photo arrives. Restore access and test Lock and a new capture without signing out.

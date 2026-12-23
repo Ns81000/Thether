@@ -1,0 +1,33 @@
+name: Public source checks
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          (cd relay && npm ci && npm test)
+          (cd pc && cargo test --locked)
+          (cd android && ./gradlew testDebugUnitTest assembleRelease)
+          ./integration.sh
+  native:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - run: npm ci && npm run build
+        working-directory: relay
+      - run: cargo test --locked
+        working-directory: pc
+      - run: cargo build --release --locked --target x86_64-pc-windows-msvc
+        working-directory: pc
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static

@@ -1,0 +1,15 @@
+target/
+node_modules/
+.wrangler/
+.gradle/
+.kotlin/
+build/
+local.properties
+*.apk
+*.exe
+*.p12
+*.jks
+dist/
+.env*
+*.log
+__pycache__/

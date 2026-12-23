@@ -1,0 +1,17 @@
+{
+  "name": "relay",
+  "version": "1.0.0",
+  "scripts": {
+    "test": "npm run build && node --test test.mjs",
+    "build": "tsc --noEmit --lib ES2022 --types @cloudflare/workers-types --strict --skipLibCheck --target es2022 index.ts && esbuild index.ts --bundle --format=esm --outfile=dist/worker.js"
+  },
+  "type": "module",
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261217.1",
+    "esbuild": "0.28.2",
+    "miniflare": "4.20260730.0",
+    "typescript": "7.1.2",
+    "ws": "8.23.4"
+  },
+  "private": true
+}

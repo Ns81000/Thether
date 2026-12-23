@@ -1,0 +1,464 @@
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::{
+    io::ErrorKind,
+    net::{TcpStream, ToSocketAddrs},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
+use subtle::ConstantTimeEq;
+use tungstenite::{Message, WebSocket, client::IntoClientRequest, stream::MaybeTlsStream};
+
+pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+pub fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+}
+pub fn key() -> String {
+    let mut b = [0; 32];
+    getrandom::fill(&mut b).expect("OS random");
+    hex::encode(b)
+}
+pub fn hash(s: &str) -> String {
+    hex::encode(Sha256::digest(s.as_bytes()))
+}
+const PATTERN: &str = "Noise_NK_25519_ChaChaPoly_SHA256";
+#[derive(Serialize, Deserialize, Clone)]
+pub struct Config {
+    pub host: String,
+    pub pc: String,
+    pub relay: String,
+    pub private: String,
+    pub public: String,
+    pub auth: String,
+    pub until: u64,
+    pub paused: bool,
+    pub camera: bool,
+    pub owner: String,
+    pub account: String,
+    pub selected: String,
+}
+impl Config {
+    pub fn new() -> Self {
+        let pair = snow::Builder::new(PATTERN.parse().unwrap())
+            .generate_keypair()
+            .unwrap();
+        Self {
+            host: String::new(),
+            pc: key(),
+            relay: key(),
+            private: hex::encode(pair.private),
+            public: hex::encode(pair.public),
+            auth: String::new(),
+            until: 0,
+            paused: false,
+            camera: false,
+            owner: String::new(),
+            account: String::new(),
+            selected: String::new(),
+        }
+    }
+    pub fn select(&mut self, devices: &Value, id: &str) -> bool {
+        if !self.camera
+            || !devices["devices"]
+                .as_array()
+                .is_some_and(|list| list.iter().any(|d| d["id"] == id))
+        {
+            return false;
+        }
+        self.selected = id.to_owned();
+        true
+    }
+    fn valid_auth(&self, secret: &[u8], at: u64) -> bool {
+        self.auth.len() == 64
+            && (self.until == 0 || at < self.until)
+            && !self.paused
+            && bool::from(self.auth.as_bytes().ct_eq(secret))
+    }
+    pub fn revoke(&mut self) {
+        self.relay = key();
+        self.auth.clear();
+        self.until = 0;
+        self.camera = false;
+    }
+    pub fn invite(&mut self) -> String {
+        self.revoke();
+        self.auth = key();
+        self.until = now() + 120;
+        format!(
+            "T1|{}|{}|{}|{}",
+            self.host, self.public, self.relay, self.auth
+        )
+    }
+}
+pub trait Host {
+    fn alive(&self) -> bool;
+    fn approve(&self, code: &str, until: u64) -> bool;
+    fn paired(&self, c: &Config) -> Result<()>;
+    fn status(&self) -> Value;
+    fn action(&self, op: &str, id: &str) -> Result<(Value, Vec<u8>)>;
+    fn online(&self) {}
+}
+#[derive(Default)]
+pub struct Power {
+    pending: Option<(String, Instant, String)>,
+}
+impl Power {
+    fn permit(&self, op: &str, session: &str) -> bool {
+        let Some((base, start, previous)) = &self.pending else {
+            return !op.starts_with("force");
+        };
+        let age = start.elapsed().as_secs();
+        if op.starts_with("force") {
+            return previous != session
+                && (30..180).contains(&age)
+                && op == format!("force-{base}");
+        }
+        age >= 180
+    }
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Request {
+    op: String,
+    #[serde(default)]
+    id: String,
+    time: u64,
+}
+fn request(data: &[u8]) -> Result<Request> {
+    let cmd: Request = serde_json::from_slice(data)?;
+    let valid_id = if matches!(cmd.op.as_str(), "capture" | "select") {
+        cmd.id.len() == 64 && cmd.id.bytes().all(|b| b.is_ascii_hexdigit())
+    } else {
+        cmd.id.is_empty()
+    };
+    if cmd.time.abs_diff(now()) > 15 || !valid_id {
+        return Err("expired".into());
+    }
+    Ok(cmd)
+}
+type Socket = WebSocket<MaybeTlsStream<TcpStream>>;
+fn send(ws: &mut Socket, s: &mut snow::TransportState, b: &[u8]) -> Result<()> {
+    let mut buf = vec![0; b.len() + 16];
+    s.write_message(b, &mut buf)?;
+    ws.send(Message::Binary(buf.into()))?;
+    Ok(())
+}
+pub fn run(c: &mut Config, h: &impl Host, power: &mut Power) -> Result<()> {
+    let mut req = format!("{}/pc", c.host).into_client_request()?;
+    req.headers_mut()
+        .insert("Authorization", format!("Bearer {}", c.pc).parse()?);
+    req.headers_mut().insert("X-Phone", hash(&c.relay).parse()?);
+    let mut cfg = tungstenite::protocol::WebSocketConfig::default();
+    cfg.max_message_size = Some(2048);
+    cfg.max_frame_size = Some(2048);
+    let uri = req.uri();
+    let host = uri.host().ok_or("missing host")?;
+    if uri.scheme_str() != Some("wss") && !(cfg!(test) && host == "127.0.0.1") {
+        return Err("secure relay required".into());
+    }
+    let addr = (host, uri.port_u16().unwrap_or(443));
+    let tcp = addr
+        .to_socket_addrs()?
+        .take(4)
+        .find_map(|a| TcpStream::connect_timeout(&a, Duration::from_secs(4)).ok())
+        .ok_or("unreachable")?;
+    tcp.set_read_timeout(Some(Duration::from_secs(8)))?;
+    tcp.set_write_timeout(Some(Duration::from_secs(5)))?;
+    let (mut ws, _) = tungstenite::client_tls_with_config(req, tcp, Some(cfg), None)?;
+    let tcp = match ws.get_ref() {
+        MaybeTlsStream::Plain(t) => t,
+        MaybeTlsStream::NativeTls(t) => t.get_ref(),
+        _ => return Err("transport".into()),
+    };
+    tcp.set_read_timeout(Some(Duration::from_millis(500)))?;
+    tcp.set_write_timeout(Some(Duration::from_secs(5)))?;
+    h.online();
+    let mut ping = Instant::now();
+    let mut seen = ping;
+    let mut contact = ping;
+    let mut opening = false;
+    let mut transport = None;
+    let mut authorized = false;
+    let mut session = String::new();
+    let mut buf = [0; 2048];
+    while h.alive() && seen.elapsed().as_secs() < 65 {
+        if c.until != 0 && c.until <= now() {
+            return Ok(());
+        }
+        if ping.elapsed().as_secs() >= 25 {
+            ws.send(Message::Ping(Default::default()))?;
+            ping = Instant::now();
+            h.online()
+        }
+        if (opening || transport.is_some()) && contact.elapsed().as_secs() > 45 {
+            return Ok(());
+        }
+        let data = match ws.read() {
+            Ok(Message::Binary(b)) => b,
+            Ok(Message::Pong(_)) => {
+                seen = Instant::now();
+                continue;
+            }
+            Ok(Message::Ping(_)) => continue,
+            Err(tungstenite::Error::Io(e))
+                if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) =>
+            {
+                continue;
+            }
+            _ => break,
+        };
+        seen = Instant::now();
+        contact = seen;
+        if data.len() == 1 {
+            opening = data[0] == 1;
+            transport = None;
+            authorized = false;
+            continue;
+        }
+        if opening {
+            let secret = hex::decode(&c.private)?;
+            let mut hs = snow::Builder::new(PATTERN.parse()?)
+                .local_private_key(&secret)?
+                .build_responder()?;
+            if hs.read_message(&data, &mut buf)? != 0 {
+                return Err("unexpected payload".into());
+            }
+            let n = hs.write_message(&[], &mut buf)?;
+            ws.send(Message::Binary(buf[..n].to_vec().into()))?;
+            session = hex::encode(hs.get_handshake_hash());
+            transport = Some(hs.into_transport_mode()?);
+            opening = false;
+            continue;
+        }
+        let Some(s) = transport.as_mut() else {
+            continue;
+        };
+        let n = s.read_message(&data, &mut buf)?;
+        if !authorized {
+            if !c.valid_auth(&buf[..n], now()) {
+                return Err("denied".into());
+            }
+            if c.until != 0 {
+                let code = &session[..8];
+                send(&mut ws, s, br#"{"verify":true}"#)?;
+                if !h.approve(code, c.until) || now() >= c.until || !h.alive() {
+                    return Err("cancelled".into());
+                }
+                c.auth = key();
+                c.until = 0;
+                h.paired(c)?;
+                send(&mut ws, s, json!({"paired":c.auth}).to_string().as_bytes())?;
+                seen = Instant::now();
+                contact = seen;
+                ping = seen;
+            }
+            authorized = true;
+            send(&mut ws, s, h.status().to_string().as_bytes())?;
+            continue;
+        }
+        let cmd = request(&buf[..n])?;
+        let op = cmd.op.as_str();
+        if !h.alive() {
+            break;
+        }
+        let mut photo = vec![];
+        let response = match op {
+            "status" => h.status(),
+            "lock" | "scan" | "capture" | "select" | "restart" | "shutdown" | "force-restart"
+            | "force-shutdown" => {
+                let is_power = op.contains("restart") || op.contains("shutdown");
+                if is_power && !power.permit(op, &session) {
+                    json!({"error":"Power request unavailable or in progress"})
+                } else if matches!(op, "scan" | "capture" | "select") && !c.camera {
+                    json!({"error":"Enable camera access on the PC"})
+                } else {
+                    match h.action(op, &cmd.id) {
+                        Ok((v, b)) => {
+                            if is_power && (v["accepted"] == true || v["blocked"] == true) {
+                                power.pending = Some((op.into(), Instant::now(), session.clone()))
+                            }
+                            photo = b;
+                            v
+                        }
+                        Err(_) if matches!(op, "capture" | "select" | "scan") => {
+                            json!({"error":"Camera interrupted. Check the PC and reopen the picker."})
+                        }
+                        Err(_) => json!({"error":"PC refused or no active owner session"}),
+                    }
+                }
+            }
+            _ => return Err("unsupported operation".into()),
+        };
+        if photo.len() > 1_000_000 {
+            return Err("image limit".into());
+        }
+        send(&mut ws, s, response.to_string().as_bytes())?;
+        for chunk in photo.chunks(60000) {
+            send(&mut ws, s, chunk)?
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn pairing_pin_and_duplicate_protection() -> Result<()> {
+        let owner = Config::new();
+        let private = hex::decode(owner.private)?;
+        let public = hex::decode(owner.public)?;
+        let wrong = hex::decode(Config::new().public)?;
+        let mut buf = [0; 512];
+        let mut plain = [0; 512];
+        for pin in [&wrong, &public] {
+            let mut phone = snow::Builder::new(PATTERN.parse()?)
+                .remote_public_key(pin)?
+                .build_initiator()?;
+            let mut pc = snow::Builder::new(PATTERN.parse()?)
+                .local_private_key(&private)?
+                .build_responder()?;
+            let n = phone.write_message(&[], &mut buf)?;
+            let result = pc.read_message(&buf[..n], &mut plain);
+            if pin == &wrong {
+                assert!(result.is_err());
+                continue;
+            }
+            result?;
+            let n = pc.write_message(&[], &mut buf)?;
+            phone.read_message(&buf[..n], &mut plain)?;
+            let mut pc = pc.into_transport_mode()?;
+            let mut phone = phone.into_transport_mode()?;
+            let n = phone.write_message(b"capture", &mut buf)?;
+            assert!(phone.read_message(&buf[..n], &mut plain).is_err());
+            assert_eq!(pc.read_message(&buf[..n], &mut plain)?, 7);
+            assert!(pc.read_message(&buf[..n], &mut plain).is_err());
+        }
+        Ok(())
+    }
+    #[test]
+    fn invitation_expires_and_replacement_revokes_both_credentials() {
+        let mut c = Config::new();
+        c.invite();
+        let old = c.auth.clone();
+        let route = c.relay.clone();
+        assert!(c.valid_auth(old.as_bytes(), c.until - 1));
+        assert!(!c.valid_auth(old.as_bytes(), c.until));
+        assert!(!c.valid_auth(key().as_bytes(), now()));
+        c.camera = true;
+        c.invite();
+        assert!(!c.camera && c.relay != route && !c.valid_auth(old.as_bytes(), now()));
+        c.paused = true;
+        assert!(!c.valid_auth(c.auth.as_bytes(), now()));
+        c.revoke();
+        assert!(!c.valid_auth(b"", now()));
+    }
+    #[test]
+    fn selection_requires_consent_and_an_exact_device() {
+        let mut c = Config::new();
+        let (a, b) = (key(), key());
+        let devices = json!({"devices":[{"name":"Desk","id":a},{"name":"Desk","id":b}]});
+        assert!(!c.select(&devices, &b));
+        c.camera = true;
+        assert!(c.select(&devices, &b));
+        assert!(!c.select(&json!({"devices":[]}), &a));
+        assert!(!c.select(&json!({"error":"blocked"}), &a));
+        let saved: Config = serde_json::from_slice(&serde_json::to_vec(&c).unwrap()).unwrap();
+        assert_eq!(saved.selected, b);
+    }
+
+    #[test]
+    fn policy() {
+        use serde_json::json;
+        let mut c = Config::new();
+        let qr = c.invite();
+        assert!(qr.contains(&c.auth));
+        assert!((119..=120).contains(&c.until.saturating_sub(now())));
+        let old = c.relay.clone();
+        c.revoke();
+        assert!(c.auth.is_empty() && c.relay != old);
+        assert!(request(br#"{"op":"lock","time":1}"#).is_err());
+        assert!(
+            request(format!(r#"{{"op":"lock","path":"x","time":{}}}"#, now()).as_bytes()).is_err()
+        );
+        for id in ["", "../other", "camera\nlock", &"g".repeat(64)] {
+            assert!(
+                request(
+                    &serde_json::to_vec(&json!({"op":"capture","id":id,"time":now()})).unwrap()
+                )
+                .is_err()
+            );
+        }
+        let mut p = Power::default();
+        assert!(!p.permit("force-restart", "a"));
+        p.pending = Some((
+            "restart".into(),
+            Instant::now() - Duration::from_secs(31),
+            "a".into(),
+        ));
+        assert!(
+            !p.permit("restart", "b")
+                && !p.permit("force-restart", "a")
+                && !p.permit("force-shutdown", "b")
+                && p.permit("force-restart", "b")
+        );
+    }
+    #[test]
+    #[ignore = "requires local relay"]
+    fn simulate() {
+        struct Sim {
+            config: std::cell::RefCell<Config>,
+            captures: std::cell::Cell<u32>,
+        }
+        impl Host for Sim {
+            fn alive(&self) -> bool {
+                true
+            }
+            fn approve(&self, code: &str, _: u64) -> bool {
+                std::fs::write(std::env::var("CODE_FILE").unwrap(), code).unwrap();
+                true
+            }
+            fn paired(&self, _: &Config) -> Result<()> {
+                Ok(())
+            }
+            fn status(&self) -> Value {
+                json!({"uptime":4567,"camera":true,"captures":self.captures.get()})
+            }
+            fn action(&self, op: &str, id: &str) -> Result<(Value, Vec<u8>)> {
+                let devices = json!({"devices":[{"id":"a".repeat(64),"name":"Desk"}]});
+                Ok(match op {
+                    "select" if self.config.borrow_mut().select(&devices, id) => {
+                        (json!({"selected":id}), vec![])
+                    }
+                    "scan" => (
+                        json!({"devices":devices["devices"],"selected":self.config.borrow().selected}),
+                        vec![],
+                    ),
+                    "capture" if id == "b".repeat(64) => (json!({"error":"busy"}), vec![]),
+                    "capture" => {
+                        self.captures.set(self.captures.get() + 1);
+                        (json!({"bytes":65000}), vec![5; 65000])
+                    }
+                    "lock" => (json!({"accepted":true}), vec![]),
+                    _ => (json!({"error":"refused"}), vec![]),
+                })
+            }
+        }
+        let mut c = Config::new();
+        c.host = "ws://127.0.0.1:8787".into();
+        c.pc = "a".repeat(64);
+        let qr = c.invite();
+        c.camera = true;
+        std::fs::write(std::env::var("QR_FILE").unwrap(), qr).unwrap();
+        let sim = Sim {
+            config: std::cell::RefCell::new(c.clone()),
+            captures: std::cell::Cell::new(0),
+        };
+        let denied = run(&mut c, &sim, &mut Power::default()).unwrap_err();
+        assert_eq!(denied.to_string(), "denied");
+        std::fs::write(std::env::var("REJECT_FILE").unwrap(), "denied").unwrap();
+    }
+}
