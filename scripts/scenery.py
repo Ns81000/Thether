@@ -1,12 +1,8 @@
-"""Draw Tether's original lake illustration. Run with Python, Inkscape and ImageMagick."""
+"""Regenerate the retired Tether 2.0 lake illustrations with Python."""
 from pathlib import Path
 from random import Random
-from subprocess import run
-from tempfile import TemporaryDirectory
 
 root=Path(__file__).resolve().parents[1]
-res=root/"android/app/src/main/res/drawable-nodpi"
-res.mkdir(exist_ok=True)
 def scene(night):
     rng=Random(212)
     def pick(light,dark):return dark if night else light
@@ -99,21 +95,6 @@ def scene(night):
     path("M0 496Q68 468 219 518Q422 477 592 512L800 467V560H0Z",pick("#143c60","#0c1c39"))
     add('</svg>')
     return '\n'.join(parts)+'\n'
-with TemporaryDirectory() as t:
-    for night in [False,True]:
-        name="dusk" if night else "dawn"
-        src=root/f"brand/{name}.svg"
-        src.write_text(scene(night))
-        raster=t+'/'+name+'.png'
-        run(["inkscape",str(src),"-w","1200","-o",raster],check=True)
-        run(["convert",raster,"-strip","-quality","93",str(res/(name+".webp"))],check=True)
-        if not night:
-            wide=scene(False).replace('viewBox="0 0 800 560" width="800"', 'viewBox="-920 0 1720 560" width="1720"').replace('</svg>', """
-<linearGradient id="mist" x2="1" y2="0"><stop offset="0.565" stop-color="#e3f2ff"/><stop offset="0.715" stop-color="#e3f2ff" stop-opacity="0"/></linearGradient>
-<rect x="-920" width="1720" height="560" fill="url(#mist)"/></svg>""")
-            portrait=scene(False).replace('viewBox="0 0 800 560" width="800" height="560"', 'viewBox="185 -150 430 823" width="430" height="823"').replace('</defs>','</defs><rect y="-151" width="800" height="152" fill="#80bffb"/><rect y="559" width="800" height="115" fill="#143c60"/>')
-            for label,svg,width in [('shore',wide,1080),('welcome',portrait,164)]:
-                path=Path(t)/(label+'.svg')
-                path.write_text(svg)
-                run(["inkscape",str(path),"-w",str(width),"-o",raster],check=True)
-                run(["convert",raster,"-strip","BMP3:"+str(root/("pc/"+label+".bmp"))],check=True)
+for night in [False,True]:
+    name="dusk" if night else "dawn"
+    (root/f"brand/{name}.svg").write_text(scene(night))

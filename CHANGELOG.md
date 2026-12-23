@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.0 · candidate
+
+- Android now shows a tactile remote with a live activity light, physical key feedback, shutter and hold dials.
+- Windows distinguishes relay availability from an authenticated phone. A single switch pauses access. Settings groups maintenance actions.
+- Added high-DPI support, sharper brand assets and matching installer artwork.
+
 ## 2.0.0 · candidate
 
 - New identity and day and night dashboards. Tap the illustrated PC to refresh.

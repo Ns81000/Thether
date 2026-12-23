@@ -44,9 +44,16 @@ class RenderTest {
             Assert.assertTrue(a.note.isEmpty())
             a.receive(org.json.JSONObject().put("accepted", true).put("locked", true), null)
             Assert.assertEquals("PC locked", a.note)
+            val reply = a.activitySignal
+            Assert.assertEquals("lock", reply.op)
+            Assert.assertTrue(reply.reply && !reply.failed)
             Assert.assertFalse(a.interactive || a.allowed)
             a.receive(status, null)
             Assert.assertTrue(a.interactive && a.allowed)
+            Assert.assertEquals(reply, a.activitySignal)
+            a.busy = "select"
+            a.receive(org.json.JSONObject().put("error", "Missing camera"), null)
+            Assert.assertTrue(a.activitySignal.failed)
             a.busy = "force-shutdown"
             a.receive(status, null)
             Assert.assertEquals("force-shutdown", a.busy)
@@ -170,9 +177,13 @@ class RenderTest {
             rule.onNodeWithText("Lock PC").assertIsDisplayed()
             rule.onNodeWithText("Shut Down").assertHasClickAction()
             snapshot(night.toString())
+            rule.onNodeWithContentDescription("PC options").performScrollTo().performClick()
+            rule.onNodeWithText("Refresh status").assertHasClickAction()
+            rule.onNodeWithText("Cancel").performClick()
             val action = rule.onNodeWithText("Shut Down")
             action.performScrollTo().performTouchInput { click() }
             rule.runOnIdle { Assert.assertEquals("", a.note) }
+            if (size == "compact" && night) snapshot("power")
             action.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
             rule.onNodeWithText("Force shutdown").assertHasClickAction()
             rule.onNodeWithText("Shut Down normally").assertHasClickAction()
@@ -180,5 +191,13 @@ class RenderTest {
         }
         rule.runOnIdle { a.cameras = emptyList() }
         rule.onNodeWithText("Capture").assertIsNotEnabled()
+        rule.runOnIdle {
+            a.online = false
+            a.interactive = false
+            a.status = "Reconnecting"
+        }
+        rule.onNodeWithText("Lock PC").assertIsNotEnabled()
+        rule.onNodeWithText("Restart").assertIsNotEnabled()
+        rule.onNodeWithText("Shut Down").assertIsNotEnabled()
     }
 }

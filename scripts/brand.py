@@ -26,7 +26,12 @@ for theme, color in [("light",ink),("dark",mint)]:
     svg("wordmark-"+theme,color,True)
     svg("mark-"+theme,color)
 svg("app",mint,tile=True)
-run(["convert",str(brand/"app.png"),"-define","icon:auto-resize=256,128,64,48,32,24,20,16",str(root/"pc/Tether.ico")],check=True)
+# Explicit frames avoid ImageMagick truncating a long auto-resize list.
+frames = (256, 160, 128, 112, 96, 80, 72, 64, 56, 48, 40, 32, 24, 20, 16)
+args = ["convert"]
+for size in frames:
+    args.extend(["(", str(brand/"app.png"), "-resize", f"{size}x{size}", "-strip", ")"])
+run([*args, str(root/"pc/Tether.ico")], check=True)
 for name,viewport in [("mark",64),("launcher",108)]:
     tile = '<path android:fillColor="'+ink+'" android:pathData="M0 0H64V64H0Z"/>' if viewport==64 else ''
     transform = 'android:translateX="26.8" android:translateY="26.8" android:scaleX=".85" android:scaleY=".85"' if viewport==108 else ''

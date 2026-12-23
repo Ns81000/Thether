@@ -100,6 +100,7 @@ pub trait Host {
     fn status(&self) -> Value;
     fn action(&self, op: &str, id: &str) -> Result<(Value, Vec<u8>)>;
     fn online(&self) {}
+    fn phone(&self, _connected: bool) {}
 }
 struct Approval {
     action: String,
@@ -250,6 +251,9 @@ pub fn run(c: &mut Config, h: &impl Host, power: &mut Power) -> Result<()> {
         if data.len() == 1 {
             opening = data[0] == 1;
             transport = None;
+            if authorized {
+                h.phone(false);
+            }
             authorized = false;
             continue;
         }
@@ -291,6 +295,7 @@ pub fn run(c: &mut Config, h: &impl Host, power: &mut Power) -> Result<()> {
                 ping = seen;
             }
             authorized = true;
+            h.phone(true);
             send(&mut ws, s, h.status().to_string().as_bytes())?;
             continue;
         }
@@ -463,8 +468,12 @@ mod tests {
         struct Sim {
             config: std::cell::RefCell<Config>,
             captures: std::cell::Cell<u32>,
+            authenticated: std::cell::Cell<bool>,
         }
         impl Host for Sim {
+            fn phone(&self, connected: bool) {
+                self.authenticated.set(connected);
+            }
             fn alive(&self) -> bool {
                 true
             }
@@ -476,6 +485,7 @@ mod tests {
                 Ok(())
             }
             fn status(&self) -> Value {
+                assert!(self.authenticated.get());
                 json!({"uptime":4567,"camera":true,"captures":self.captures.get()})
             }
             fn action(&self, op: &str, id: &str) -> Result<(Value, Vec<u8>)> {
@@ -508,9 +518,11 @@ mod tests {
         let sim = Sim {
             config: std::cell::RefCell::new(c.clone()),
             captures: std::cell::Cell::new(0),
+            authenticated: std::cell::Cell::new(false),
         };
         let denied = run(&mut c, &sim, &mut Power::default()).unwrap_err();
         assert_eq!(denied.to_string(), "denied");
+        assert!(!sim.authenticated.get());
         std::fs::write(std::env::var("REJECT_FILE").unwrap(), "denied").unwrap();
     }
 }

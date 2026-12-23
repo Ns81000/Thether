@@ -1,6 +1,6 @@
 # Verification and limits
 
-The 2.0.0 candidate uses synthetic devices in automation. The following checks exercise different parts of the product.
+The 2.1.0 candidate uses synthetic devices in automation. The following checks exercise different parts of the product.
 
 | Check | Evidence and limits |
 | --- | --- |
@@ -11,6 +11,8 @@ The 2.0.0 candidate uses synthetic devices in automation. The following checks e
 | Packaging | The export allowlist covers public source, assets, license, tools and tests. Package checks cover relative links, hashes, executable modes, installer contents, nested archives and common credential patterns. |
 
 ## Measurements
+
+The signed 2.0.0 build was 3,760,234 bytes. Its 603-second Windows Server 2025 simulated outage measured 2.16–2.25 MiB total private working set and 0.0233% average all-core CPU.
 
 The previous 1.0.0 rehearsal measured 2.12–2.22 MiB combined private working set for the Windows service and one helper, with 0.0207% mean all-core CPU over 603 seconds. This used a simulated outage on Windows Server 2025. The earlier unsigned optimized APK was 3,563,565 bytes. Three cold launches per emulator took 1.52–1.66 seconds on Android 11 and 1.73–2.09 seconds on Android 13. First-screen PSS was approximately 23–24.5 MiB. These results are a comparison baseline. The complete ZIP includes measurements from its own build in maintainer/Verification.md.
 

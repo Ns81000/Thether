@@ -94,6 +94,21 @@ class MainActivity : ComponentActivity() {
     var pendingPower by mutableStateOf(false)
     var active by mutableStateOf(false)
 
+    // UI events contain no credentials, camera data or action arguments.
+    data class Signal(
+        val op: String = "",
+        val reply: Boolean = false,
+        val failed: Boolean = false,
+        val serial: Int = 0,
+    )
+
+    var activitySignal by mutableStateOf(Signal())
+        private set
+
+    private fun signal(op: String, reply: Boolean = false, failed: Boolean = false) {
+        activitySignal = Signal(op, reply, failed, activitySignal.serial + 1)
+    }
+
     private fun clock() = SystemClock.elapsedRealtime()
 
     private val screen =
@@ -230,6 +245,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun disconnect() {
+        activitySignal = Signal()
         generation++
         connection?.stop()
         connection = null
@@ -334,6 +350,7 @@ class MainActivity : ComponentActivity() {
     // Periodic status is read-only. It must never reset a hold or acknowledge an action.
     private fun poll() {
         if (syncDeadline != 0L || !online || busy.isNotEmpty() || !foreground) return
+        if (refreshing) signal("status")
         syncDeadline = clock() + 8000
         if (connection?.command("status") != true) failed("Connection lost")
     }
@@ -370,8 +387,6 @@ class MainActivity : ComponentActivity() {
         )
             return
         if (op == "capture") closePhoto()
-        if (op == "capture" || op == "lock")
-            window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
         if (op == "scan") {
             if (finding || !allowed) return
             finding = true
@@ -380,6 +395,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         if (finding && (op == "select" || op == "capture")) return
+        signal(op)
         busy = op
         deadline = clock() + if (op == "capture") 22000 else 10000
         note = ""
@@ -412,6 +428,8 @@ class MainActivity : ComponentActivity() {
         // Its reply must not clear the action or consume its deadline.
         val scanReply = finding && !isStatus
         val op = if (scanReply) "scan" else busy
+        if (isStatus && (refreshing || !online)) signal("status", true)
+        else if (!isStatus && op.isNotEmpty() && !scanReply) signal(op, true, o.has("error"))
         if (scanReply) finding = false else if (!isStatus) busy = ""
         if (!scanReply && (!isStatus || op.isEmpty())) deadline = 0
         delaySec = 1

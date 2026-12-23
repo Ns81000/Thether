@@ -91,6 +91,14 @@ impl Host for Pc {
                 !c.paused && c.auth == *self.auth.borrow() && c.camera == self.camera
             })
     }
+    fn phone(&self, connected: bool) {
+        // Indicator only. No credentials or traffic are persisted.
+        if connected {
+            let _ = fs::write(path("phone"), b"");
+        } else {
+            let _ = fs::remove_file(path("phone"));
+        }
+    }
     fn online(&self) {
         let _ = fs::write(path("contact"), now().to_string());
     }
@@ -290,6 +298,7 @@ fn service(_: Vec<std::ffi::OsString>) {
     let _ = handle.set_service_status(status);
 }
 fn worker() {
+    let _ = fs::remove_file(path("phone"));
     let mut power = Power::default();
     let mut delay = 1;
     loop {
@@ -309,6 +318,7 @@ fn worker() {
         };
         let start = Instant::now();
         let _ = run(&mut c, &pc, &mut power);
+        pc.phone(false);
         let _ = fs::remove_file(path("contact"));
         if start.elapsed().as_secs() > 20 {
             delay = 1
