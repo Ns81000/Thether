@@ -8,16 +8,85 @@
       content="Control your Windows PC from Android with Tether. Pair by QR code, use your own encrypted relay, and download every Tether release."
     />
     <meta name="theme-color" content="#fafbff" />
+    <script>
+      // Resolve the theme before the browser paints or requests either dashboard.
+      const prefersDark = matchMedia('(prefers-color-scheme: dark)');
+      let themeChoice;
+      try {
+        themeChoice = localStorage.getItem('tether-theme');
+      } catch {}
+      if (!['light', 'dark'].includes(themeChoice)) themeChoice = null;
+      const initialTheme = themeChoice || (prefersDark.matches ? 'dark' : 'light');
+      document.documentElement.classList.toggle('dark', initialTheme === 'dark');
+      if (initialTheme === 'dark') document.querySelector('meta[name=theme-color]').content = '#10141e';
+      // The phone occupies a narrower column on desktop than on mobile.
+      const phoneWidth =
+        innerWidth <= 760 ? Math.min(innerWidth * 0.285, 136) : Math.min(innerWidth * 0.16, 213);
+      const heroSize =
+        phoneWidth * devicePixelRatio > 480 && !navigator.connection?.saveData ? '' : '-small';
+      for (const name of ['connected-' + initialTheme, 'dashboard-' + initialTheme + heroSize]) {
+        const link = document.createElement('link');
+        link.rel = 'preload';
+        link.as = 'image';
+        link.fetchPriority = 'high';
+        link.href = 'assets/3.0.0/' + name + '.webp';
+        document.head.append(link);
+      }
+    </script>
     <title>Tether — Your PC, within reach</title>
     <link rel="canonical" href="https://ns81000.github.io/Thether/" />
     <link rel="icon" type="image/svg+xml" href="assets/app.svg" />
     <link rel="apple-touch-icon" href="assets/app.png" />
     <link rel="preload" href="assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="style.css" />
-    <script defer src="main.js"></script>
+    <link rel="stylesheet" href="style.css?v=2" />
+    <script defer src="main.js?v=2"></script>
   </head>
   <body>
     <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="app-classic" viewBox="0 0 64 64">
+        <rect width="64" height="64" rx="15" fill="var(--tile)" />
+        <g
+          fill="none"
+          stroke="currentColor"
+          stroke-width="5.5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path
+            d="M28 42H13Q7 42 7 36V17Q7 11 13 11H41Q47 11 47 17V19 M22 42V50 M15 50H28 M22 32L31 23 M39 26H51Q57 26 57 32V48Q57 54 51 54H39Q33 54 33 48V32Q33 26 39 26Z M43 46H47"
+          />
+        </g>
+      </symbol>
+      <symbol id="app-wave" viewBox="0 0 64 64">
+        <rect width="64" height="64" rx="15" fill="var(--tile)" />
+        <g fill="currentColor">
+          <path
+            d="M5 26C12 10 22 8 34 11C44 14 50 14 59 8C56 20 47 27 34 24C21 20 15 20 5 26Z M30 27C35 29 39 29 44 28L34 48Q31 55 17 56Z"
+          />
+        </g>
+        <g
+          fill="none"
+          stroke="currentColor"
+          stroke-width="5.5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        ></g>
+      </symbol>
+      <symbol id="app-current" viewBox="0 0 64 64">
+        <rect width="64" height="64" rx="15" fill="var(--tile)" />
+        <g fill="currentColor" transform="translate(5.12 5.12) scale(.84)">
+          <path
+            d="M2 29C11 11 19 8 33 12C44 15 50 15 62 7C57 22 46 27 32 23C20 20 12 21 2 29Z M29 27C34 28.5 39 29 44 28L35 46C32 52 27 55 16 56Z"
+          />
+        </g>
+        <g
+          fill="none"
+          stroke="currentColor"
+          stroke-width="5.5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        ></g>
+      </symbol>
       <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7" /></symbol>
       <symbol id="ext" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13" /></symbol>
       <symbol id="down" viewBox="0 0 24 24"><path d="M12 3v13m-6-6 6 6 6-6M4 16v5h16v-5" /></symbol>
@@ -104,7 +173,8 @@
           <div class="devices" aria-label="Tether app previews">
             <button class="pc" aria-label="Enlarge Windows screenshot">
               <img
-                src="assets/3.0.0/connected.png"
+                width="780"
+                height="572"
                 alt="Tether on Windows with Pixel 8 connected and camera access enabled"
                 fetchpriority="high"
               />
@@ -120,7 +190,8 @@
                     <rect x="32" y="4" width="7" height="4" fill="currentColor" stroke="none" /></svg
                 ></span>
                 <img
-                  src="assets/3.0.0/light.png"
+                  width="860"
+                  height="1840"
                   alt="Android dashboard with uptime, battery, lock, camera and power controls"
                   fetchpriority="high" /><span class="handle"></span
               ></span>
@@ -185,7 +256,7 @@
             </details>
           </div>
           <button class="viewer" id="walkthrough" aria-label="Enlarge setup screenshot">
-            <img src="assets/3.0.0/setup.png" alt="Local Windows relay setup" loading="lazy" /><svg>
+            <img alt="Local Windows relay setup" /><svg>
               <use href="#expand" />
             </svg>
           </button>
@@ -219,7 +290,18 @@
             ></a>
           </div>
           <div id="versions" aria-label="Choose a version"></div>
-          <div id="release"></div>
+          <div id="release">
+            <div id="release-info"></div>
+            <div id="gallery">
+              <button class="viewer" id="preview" aria-label="Enlarge release screenshot">
+                <img alt="" /><svg><use href="#expand" /></svg>
+              </button>
+              <div class="pager" id="pages"></div>
+              <p class="adapted" hidden>
+                Site-only dark preview. This Windows version shipped in light mode.
+              </p>
+            </div>
+          </div>
           <noscript
             ><p>
               Download <a href="https://github.com/Ns81000/Thether/releases/tag/v3.0.0">3.0.0</a>,
@@ -247,6 +329,7 @@
           <svg><use href="#x" /></svg>
         </button>
       </div>
+      <p class="adapted" hidden>Site-only dark preview. This Windows version shipped in light mode.</p>
       <img id="light-image" alt="" />
       <div class="pager" id="light-pages"></div>
     </dialog>

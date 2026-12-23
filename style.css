@@ -607,7 +607,8 @@ details p {
   padding: 0 2px 16px;
   border-bottom: 2px solid transparent;
 }
-#versions img {
+#versions .version-icon {
+  height: 26px;
   width: 26px;
   border-radius: 6px;
 }
@@ -993,7 +994,7 @@ body:has(dialog[open]) {
     min-width: 18%;
     padding: 0 0 12px;
   }
-  #versions img {
+  #versions .version-icon {
     width: 36px;
     height: 36px;
     border-radius: 8px;
@@ -1080,4 +1081,44 @@ body:has(dialog[open]) {
     --muted: var(--text);
     --rule: var(--text);
   }
+}
+
+.devices img {
+  width: 100%;
+  height: auto;
+}
+img:not([src]) {
+  visibility: hidden;
+}
+.version-icon {
+  --tile: #154ee0;
+  color: white;
+  stroke: none;
+}
+[data-version='3.0.0'] .version-icon {
+  --tile: #103ff2;
+}
+[data-version='1.0.0'] .version-icon {
+  --tile: #093f39;
+  color: #adfade;
+}
+.dark #versions .version-icon {
+  --tile: #283c64;
+  color: #b3caff;
+}
+.dark #versions [data-version='1.0.0'] .version-icon {
+  --tile: #173d37;
+  color: #9aecce;
+}
+#release .adapted,
+dialog .adapted {
+  font-size: 13px;
+  font-weight: 480;
+  max-width: 32em;
+  text-align: center;
+  color: var(--muted);
+  margin: 10px auto;
+}
+dialog:has(.adapted:not([hidden])) #light-image {
+  max-height: calc(95dvh - 215px);
 }

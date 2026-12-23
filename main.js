@@ -25,54 +25,116 @@ const releases = [
     'The original release pairs one phone with one PC over an encrypted channel. It includes status, lock, confirmed power actions and single photos with local consent.',
   ],
 ];
-const screens = {
-  light: 'Android · Light',
-  dark: 'Android · Dark',
-  pair: 'Android · Pairing',
-  lock: 'Android · App lock',
-  setup: 'Windows · Relay setup',
-  manage: 'Windows · Pairing',
-  connected: 'Windows · Connected',
-  'connected-dark': 'Windows · Dark',
-};
-const paths = (version) =>
-  Object.keys(screens).slice(0, version === latest ? 8 : version === '2.1.0' ? 7 : 6);
+// A slide represents one screen. A theme change keeps that screen selected.
+const screens = [
+  ['dashboard', 'Android · Dashboard'],
+  ['pair', 'Android · Pairing'],
+  ['lock', 'Android · App lock'],
+  ['setup', 'Windows · Relay setup'],
+  ['manage', 'Windows · Pairing'],
+  ['connected', 'Windows · Connected'],
+];
+const countFor = (v) => (v === latest || v === '2.1.0' ? 6 : 5);
 let version = latest;
-let dark = false;
+let dark = initialTheme === 'dark';
 let slide = 0;
 let zoomIndex = 0;
 let zoomVersion = latest;
 const dialog = $('dialog');
-const gallery = (v, i) => {
-  const key = paths(v)[i];
-  return { src: 'assets/' + v + '/' + key + '.png', alt: 'Tether ' + v + ' · ' + screens[key] };
-};
+const adapted = (v, i) => dark && v !== latest && i >= 3;
+const caption = (v, i) => screens[i][1] + ' · ' + (i + 1) + '/' + countFor(v);
+function url(v, index, small = true) {
+  const needsSmall = small && index < 3 && v !== '1.0.0';
+  const suffix = needsSmall ? (index === 0 && v === latest ? heroSize : '-small') : '';
+  return `assets/${v}/${screens[index][0]}-${dark ? 'dark' : 'light'}${suffix}.webp`;
+}
+function describe(v, i) {
+  return `Tether ${v} · ${screens[i][1]} · ${dark ? 'Dark' : 'Light'}${adapted(v, i) ? ' (site-only adaptation)' : ''}`;
+}
+// Hold the four dashboard nodes and a few adjacent previews. A reusable node
+// can be attached synchronously even on phones with a slow disk cache.
+const previews = new Map();
+function prepared(v, i, priority = 'auto') {
+  const path = url(v, i);
+  let img = previews.get(path);
+  if (!img || (img.complete && !img.naturalWidth)) {
+    img = new Image();
+    img.alt = describe(v, i);
+    img.fetchPriority = priority;
+    img.src = path;
+    img.decode().catch(() => {
+      if (previews.get(path) === img) previews.delete(path);
+    });
+  }
+  previews.delete(path);
+  previews.set(path, img);
+  if (priority === 'auto') img.fetchPriority = 'auto';
+  if (previews.size > 10) {
+    for (const [key, entry] of previews) {
+      if (!entry.isConnected && !key.includes('/dashboard-')) {
+        previews.delete(key);
+        break;
+      }
+    }
+  }
+  return img;
+}
+let galleryNear = !('IntersectionObserver' in window);
+if (!galleryNear) {
+  const observer = new IntersectionObserver(
+    ([entry]) => {
+      galleryNear = entry.isIntersecting;
+      if (galleryNear) warmNeighbors(version, slide);
+    },
+    { rootMargin: '450px' },
+  );
+  observer.observe($('#gallery'));
+}
+function warmNeighbors(v, i) {
+  if (!galleryNear || navigator.connection?.saveData) return;
+  const count = countFor(v);
+  prepared(v, (i + 1) % count, 'low');
+  prepared(v, (i + count - 1) % count, 'low');
+}
 function showImage(el, v, i) {
-  Object.assign(el, gallery(v, i));
+  // Replace the old theme's pixels immediately, even on a cold connection.
+  const next = new Image();
+  for (const attr of ['id', 'width', 'height']) {
+    if (el.hasAttribute(attr)) next.setAttribute(attr, el.getAttribute(attr));
+  }
+  if (el.closest('.devices')) next.fetchPriority = 'high';
+  next.alt = describe(v, i);
+  if (el.closest('#walkthrough') && !el.hasAttribute('src')) next.fetchPriority = 'low';
+  next.src = url(v, i);
+  el.replaceWith(next);
+  return next;
 }
 function setTheme(night) {
   dark = night;
   document.documentElement.classList.toggle('dark', dark);
   $('meta[name=theme-color]').content = dark ? '#10141e' : '#fafbff';
+  $('link[rel="icon"]').href = dark ? 'assets/app-dark.svg' : 'assets/app.svg';
   $('#theme').innerHTML = icon(dark ? 'sun' : 'moon');
   $('#theme').setAttribute('aria-label', 'Switch to ' + (dark ? 'light' : 'dark') + ' theme');
-  showImage($('.pc img'), latest, dark ? 7 : 6);
-  showImage($('.phone img'), latest, dark ? 1 : 0);
-  if ($('#preview')) {
-    if (slide < 2) slide = Number(dark);
-    if (version === latest && slide >= 6) slide = dark ? 7 : 6;
-    updateGallery();
-  }
+  previews.clear();
+  showImage($('.pc img'), latest, 5);
+  showImage($('.phone img'), latest, 0);
   updateStep();
+  if ($('#preview img').hasAttribute('src')) updateGallery();
+  if (dialog.open) lightStep(0);
+  else $('#light-image').removeAttribute('src');
+  for (const [v] of releases) prepared(v, 0, 'low');
 }
-const prefersDark = matchMedia('(prefers-color-scheme: dark)');
 $('#theme').onclick = () => {
   setTheme(!dark);
+  themeChoice = dark ? 'dark' : 'light';
   try {
-    localStorage.setItem('tether-theme', dark ? 'dark' : 'light');
+    localStorage.setItem('tether-theme', themeChoice);
   } catch {}
 };
-prefersDark.onchange = (e) => setTheme(e.matches);
+prefersDark.onchange = (e) => {
+  if (!themeChoice) setTheme(e.matches);
+};
 function closeMenu() {
   $('#nav').classList.remove('open');
   $('#menu').setAttribute('aria-expanded', 'false');
@@ -98,22 +160,39 @@ function pager(node, step) {
   node.lastElementChild.onclick = () => step(1);
 }
 function updateGallery() {
-  showImage($('#preview img'), version, slide);
-  $('#pages span').textContent =
-    screens[paths(version)[slide]] + ' · ' + (slide + 1) + '/' + paths(version).length;
+  const el = $('#preview img');
+  const img = prepared(version, slide);
+  if (el !== img) el.replaceWith(img);
+  $('#pages span').textContent = caption(version, slide);
+  $('#gallery .adapted').hidden = !adapted(version, slide);
+  warmNeighbors(version, slide);
 }
 function move(delta) {
-  const count = paths(version).length;
+  const count = countFor(version);
   slide = (slide + delta + count) % count;
   updateGallery();
 }
 function lightStep(delta) {
-  const count = paths(zoomVersion).length;
+  const count = countFor(zoomVersion);
   zoomIndex = (zoomIndex + delta + count) % count;
-  showImage($('#light-image'), zoomVersion, zoomIndex);
+  const image = showImage($('#light-image'), zoomVersion, zoomIndex);
+  const full = url(zoomVersion, zoomIndex, false);
+  // Keep the fast preview visible while the full-size, lossless copy decodes.
+  if (image.getAttribute('src') !== full) {
+    const detail = new Image();
+    detail.src = full;
+    detail
+      .decode()
+      .then(() => {
+        if (image.isConnected && dialog.open) image.src = full;
+      })
+      .catch(() => {
+        /* Keep the preview if the network is interrupted. */
+      });
+  }
   $('#light-title').textContent = 'Tether ' + zoomVersion;
-  $('#light-pages span').textContent =
-    screens[paths(zoomVersion)[zoomIndex]] + ' · ' + (zoomIndex + 1) + '/' + count;
+  $('#light-pages span').textContent = caption(zoomVersion, zoomIndex);
+  $('dialog .adapted').hidden = !adapted(zoomVersion, zoomIndex);
 }
 function enlarge(v, i) {
   zoomIndex = i;
@@ -129,8 +208,8 @@ dialog.onclick = (e) => {
     if (e.target === dialog) dialog.close();
   }
 };
-$('.pc').onclick = () => enlarge(latest, dark ? 7 : 6);
-$('.phone').onclick = () => enlarge(latest, Number(dark));
+$('.pc').onclick = () => enlarge(latest, 5);
+$('.phone').onclick = () => enlarge(latest, 0);
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') closeMenu();
   if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
@@ -161,11 +240,11 @@ function swipe(el, step) {
     { passive: true },
   );
 }
-swipe($('#light-image'), lightStep);
+swipe(dialog, lightStep);
 const steps = [...document.querySelectorAll('details')];
 let currentStep = 0;
 function updateStep() {
-  const index = [4, 2, Number(dark)][currentStep];
+  const index = [3, 1, 0][currentStep];
   showImage($('#walkthrough img'), latest, index);
   $('#walkthrough').onclick = () => enlarge(latest, index);
 }
@@ -178,23 +257,18 @@ steps.forEach((el, idx) => {
   };
 });
 $('#versions').innerHTML = releases
-  .map(
-    ([v]) =>
-      '<a href="#v' +
-      v +
-      '" data-version="' +
-      v +
-      '"><img loading="lazy" alt="" width="26" height="26" src="assets/' +
-      v +
-      '/icon.png">' +
-      v +
-      '</a>',
-  )
+  .map(([v]) => {
+    const mark = v === latest ? 'current' : v === '1.0.0' ? 'classic' : 'wave';
+    return `<a href="#v${v}" data-version="${v}"><svg class="version-icon" aria-hidden="true"><use href="#app-${mark}"/></svg>${v}</a>`;
+  })
   .join('');
+pager($('#pages'), move);
+$('#preview').onclick = () => enlarge(version, slide);
+swipe($('#preview'), move);
 function release(selected) {
   const [v, title, changes] = selected;
   version = v;
-  slide = Number(dark);
+  slide = 0;
   const base = repo + '/releases/download/v' + v + '/';
   const files = [
     ['win', 'Windows installer', 'Tether-Setup.exe'],
@@ -209,38 +283,43 @@ function release(selected) {
     if (a.dataset.version === v) a.setAttribute('aria-current', 'true');
     else a.removeAttribute('aria-current');
   }
-  $('#release').innerHTML = `
-    <div><div class="eyebrow">${v === latest ? 'Latest · ' : ''}Tether ${v}</div>
+  $('#release-info').innerHTML = `
+    <div class="eyebrow">${v === latest ? 'Latest · ' : ''}Tether ${v}</div>
      <h3>${title}</h3><p>${changes}</p>
      <div class="files">${files
        .map(([id, name, file]) => '<a href="' + base + file + '">' + icon(id) + name + '</a>')
        .join('')}</div>
      <a class="link" href="${repo}/releases/tag/v${v}">View release ${icon('ext')}</a>
      <a class="link" href="${repo}/tree/v${v}">Browse source ${icon('ext')}</a>
-    </div>
-    <div id="gallery"><button class="viewer" id="preview" aria-label="Enlarge release screenshot"><img loading="lazy" alt="">${icon('expand')}</button><div class="pager" id="pages"></div></div>`;
-  pager($('#pages'), move);
+`;
   updateGallery();
-  $('#preview').onclick = () => enlarge(version, slide);
-  swipe($('#preview'), move);
 }
 function route() {
   const selected = releases.find(([v]) => location.hash === '#v' + v);
   if (selected) {
     release(selected);
     $('#versions').scrollIntoView({ block: 'start' });
-  } else if (location.hash === '#releases' || !$('#preview')) release(releases[0]);
+  } else if (location.hash === '#releases' || !$('#preview img').hasAttribute('src'))
+    release(releases[0]);
 }
+// Version tabs update during the click, without a deferred hashchange or scroll animation.
+$('#versions').addEventListener('click', (e) => {
+  const link = e.target.closest('a[data-version]');
+  if (!link || e.button || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+  e.preventDefault();
+  if (location.hash !== link.hash) history.pushState(null, '', link.hash);
+  release(releases.find(([v]) => v === link.dataset.version));
+});
 window.addEventListener('hashchange', route);
 document.addEventListener('click', (e) => {
-  if (location.hash.startsWith('#v') && e.target.closest('a')?.hash === location.hash) route();
+  if (
+    !e.defaultPrevented &&
+    location.hash.startsWith('#v') &&
+    e.target.closest('a')?.hash === location.hash
+  )
+    route();
 });
-let initial = prefersDark.matches;
-try {
-  const stored = localStorage.getItem('tether-theme');
-  if (stored) initial = stored === 'dark';
-} catch {}
-setTheme(initial);
+setTheme(initialTheme === 'dark');
 route();
 
 // Draw the line family once. A short response to pointer movement has no idle timer.
