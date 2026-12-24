@@ -1,6 +1,6 @@
 # Verification and limits
 
-The 3.0.0 candidate uses synthetic devices in automation. The following checks exercise different parts of the product.
+The 4.0.0 candidate uses synthetic devices in automation. The following checks exercise different parts of the product.
 
 | Check | Evidence and limits |
 | --- | --- |
@@ -9,6 +9,10 @@ The 3.0.0 candidate uses synthetic devices in automation. The following checks e
 | Windows | Native tests inject an interrupted operation and exercise replacement of a named pipe. The lifecycle harness uses a modified installer for offline provisioning, rollback, upgrade and uninstall on a blank hosted Windows Server VM. No physical camera, lock or power action is triggered. |
 | Relay deployment | A separately authorized live test uses one new random Worker, checks a binary exchange and verifies removal after checking its unique binding. |
 | Packaging | The export allowlist covers public source, assets, license, tools and tests. Package checks cover relative links, hashes, executable modes, installer contents, nested archives and common credential patterns. |
+
+## V4 checks
+
+The local encrypted integration test covers a denied Touch request, independent Pulse reply correlation and a 56,000-character file payload. The relay exercises legacy limits and an upgraded burst. These are synthetic messages. Windows-native tests cover an ordered upload, repeated chunk, checksum failure, no overwrite, private journal protection and rejected paths. The Android render tests use synthetic grants and device state. Real desktop control, relay upgrade in place, phone file pickers, incident delivery, protected desktop transitions and throughput need physical testing.
 
 ## Measurements
 

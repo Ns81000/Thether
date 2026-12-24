@@ -81,6 +81,19 @@ class IntegrationTest {
             assertEquals(camera, take().getString("selected"))
             assertTrue(reconnected.command("status", "Pixel 8"))
             assertTrue(take().has("uptime"))
+            assertTrue(reconnected.command("touch", args("begin").put("seq", 60).toString()))
+            assertTrue(take().has("error"))
+            assertTrue(reconnected.command("pulse", args("read").put("seq", 61).toString()))
+            val m = take()
+            assertEquals(61, m.getInt("seq"))
+            assertEquals(15, m.getInt("cpu"))
+            assertTrue(
+                reconnected.command(
+                    "files",
+                    args("write").put("data", "a".repeat(56000)).put("seq", 62).toString(),
+                )
+            )
+            assertEquals(56000, take().getInt("size"))
             assertTrue(reconnected.command("lock"))
             assertTrue(take().getBoolean("accepted"))
             assertTrue(reconnected.command("capture", missing))

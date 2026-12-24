@@ -1,4 +1,4 @@
-# Build Tether 3.0.0
+# Build Tether 4.0.0
 
 ```mermaid
 flowchart LR

@@ -50,3 +50,20 @@ test("PC replacement revokes the old route, disconnects the phone and drops offl
  assert.equal((await blocked)[0],4003)
  next.close()
 })
+
+test("upgraded pair supports bounded file and touch bursts",async t=>{
+ const {mf,url}=await start()
+ t.after(()=>mf.dispose())
+ const pc=new WebSocket(url+'/pc',{headers:{Authorization:'Bearer '+'a'.repeat(64),'X-Phone':digest('b'.repeat(64)),'X-Tether':'4'}})
+ await once(pc,'open')
+ const phone=new WebSocket(url+'/phone',{headers:{Authorization:'Bearer '+'b'.repeat(64)}})
+ await once(phone,'open')
+ const done=new Promise(resolve=>pc.on('message',b=>{if(b.length===64000)resolve()}))
+ for(let i=0;i<50;i++)phone.send(Buffer.alloc(45))
+ phone.send(Buffer.alloc(64000))
+ await done
+ const closed=once(phone,'close')
+ phone.send(Buffer.alloc(65536))
+ assert.equal((await closed)[0],4003)
+ pc.close()
+})

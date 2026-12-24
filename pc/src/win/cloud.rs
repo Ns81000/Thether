@@ -96,13 +96,33 @@ impl Api {
         #[cfg(test)]
         println!("Stage collision");
         let path = format!("/scripts/{name}");
-        if !self.absent(&format!("{path}/settings")) {
+        let update = !c.host.is_empty();
+        let marker = hash(&c.pc);
+        if update {
+            if test
+                || c.host != format!("wss://{name}.{suffix}.workers.dev")
+                || name.len() != 31
+                || !name.starts_with("tether-")
+                || !name[7..].bytes().all(|b| b.is_ascii_hexdigit())
+            {
+                return Err("Unknown relay.".into());
+            }
+            let settings = self.get(&format!("{path}/settings"))?;
+            if !settings["bindings"].as_array().is_some_and(|bs| {
+                bs.iter()
+                    .any(|b| b["name"] == "PC_HASH" && b["text"] == marker)
+            }) {
+                return Err("Relay identity mismatch. Nothing changed.".into());
+            }
+        } else if !self.absent(&format!("{path}/settings")) {
             return Err("Cannot verify a free Worker name.".into());
         }
-        let marker = hash(&c.pc);
-        let meta = json!({"main_module":"worker.js","compatibility_date":"2025-12-01","observability":{"enabled":false},
+        let mut meta = json!({"main_module":"worker.js","compatibility_date":"2025-12-01","observability":{"enabled":false},
  "bindings":[{"name":"PC_HASH","type":"plain_text","text":marker},{"name":"LINK","type":"durable_object_namespace","class_name":"Link"}],
  "migrations":{"new_tag":"v1","steps":[{"new_sqlite_classes":["Link"]}]}});
+        if update {
+            meta.as_object_mut().unwrap().remove("migrations");
+        }
         let form = format!(
             "--tether1\r\nContent-Disposition: form-data; name=\"metadata\"\r\nContent-Type: application/json\r\n\r\n{meta}\r\n--tether1\r\nContent-Disposition: form-data; name=\"worker.js\"; filename=\"worker.js\"\r\nContent-Type: application/javascript+module\r\n\r\n{SCRIPT}\r\n--tether1--\r\n"
         );
@@ -114,6 +134,11 @@ impl Api {
             .header("Authorization", &self.bearer)
             .header("Content-Type", "multipart/form-data; boundary=tether1")
             .send(form.as_bytes());
+        if update {
+            upload?;
+            c.upgraded = true;
+            return write(c);
+        }
         if let Err(e) = upload {
             // A timed-out write can have reached Cloudflare. Never delete without the unique marker.
             if !self.absent(&format!("{path}/settings")) {
@@ -143,6 +168,7 @@ impl Api {
                             probe(c)?;
                         }
                         if !test {
+                            c.upgraded = true;
                             write(c)?
                         }
                         return Ok(());
@@ -159,6 +185,21 @@ impl Api {
         }
         result
     }
+}
+pub fn upgrade(account: &str, token: &str) -> Result<()> {
+    let _lock = guard()?;
+    let mut c = read()?;
+    if c.upgraded || c.account != account || c.host.is_empty() {
+        return Err("Check account and relay version.".into());
+    }
+    let name = c
+        .host
+        .trim_start_matches("wss://")
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .to_owned();
+    Api::new(account, token)?.deploy(&name, &mut c, false)
 }
 pub fn install(account: &str, token: &str, remove: bool) -> Result<()> {
     let api = Api::new(account, token)?;

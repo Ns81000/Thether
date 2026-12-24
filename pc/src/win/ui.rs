@@ -21,6 +21,7 @@ thread_local! {
  static INIT:Cell<bool>=const{Cell::new(false)};
  static PAIR:RefCell<Option<String>>=const{RefCell::new(None)};
  static VERIFY:RefCell<String>=const{RefCell::new(String::new())};
+ static UPDATE:Cell<bool>=const{Cell::new(false)};
  static DELETE:std::cell::Cell<bool>=const{std::cell::Cell::new(false)};
 }
 fn label(h: HWND, id: i32, s: &str) {
@@ -262,6 +263,82 @@ fn manage(h: HWND, id: i32) -> Result<()> {
                 return Ok(());
             }
             c.camera = false;
+        }
+        40..=45 => {
+            if id == 45 {
+                drop(_lock);
+                UPDATE.set(true);
+                open(100);
+                UPDATE.set(false);
+                return Ok(());
+            }
+            if c.auth.is_empty() || c.until != 0 || c.paused {
+                return Ok(());
+            }
+            let f = &mut c.features;
+            match id {
+                40 if !f.folder.is_empty() => {
+                    f.folder.clear();
+                    f.volumes.clear();
+                }
+                40 if c.upgraded => {
+                    drop(_lock);
+                    if !ask(
+                        h,
+                        "Allow the paired phone to browse and download from the folder you choose, even while locked? Uploads go there without overwriting. Choose a dedicated folder without private keys or credentials.",
+                    ) {
+                        return Ok(());
+                    }
+                    let Some(folder) = pick(h) else { return Ok(()) };
+                    let drives = super::dropbox::volumes();
+                    let share = !drives.is_empty()
+                        && ask(
+                            h,
+                            &format!(
+                                "Also allow read-only browsing on these fixed drives while locked? {}\n\nThis includes personal documents accessible to your Windows account. Protected locations are excluded. Choose No for just the selected folder.",
+                                drives
+                                    .iter()
+                                    .map(|v| v.0.as_str())
+                                    .collect::<Vec<_>>()
+                                    .join(", ")
+                            ),
+                        );
+                    let _guard = guard()?;
+                    let mut latest = read()?;
+                    if latest.auth == c.auth && !latest.paused && latest.features.folder.is_empty()
+                    {
+                        latest.features.folder = folder;
+                        if share {
+                            latest.features.volumes = drives;
+                        }
+                        write(&latest)?;
+                    }
+                    return Ok(());
+                }
+                41 => f.pulse = !f.pulse,
+                42 if c.upgraded => {
+                    if f.touch
+                        || ask(
+                            h,
+                            "Enable remote keyboard, mouse and cursor previews? Each session must also be approved on this unlocked PC. Press Esc on the PC to stop it.",
+                        )
+                    {
+                        f.touch = !f.touch
+                    }
+                }
+                43 => {
+                    if f.guardian
+                        || ask(
+                            h,
+                            "Report failed local sign-ins and unlocks to your paired phone? Requires Windows failure auditing. No passwords or images are recorded.",
+                        )
+                    {
+                        f.guardian = !f.guardian
+                    }
+                }
+                44 => f.awake = !f.awake,
+                _ => return Ok(()),
+            }
         }
         26 => {
             let code = VERIFY.take();
@@ -520,7 +597,9 @@ fn header(h: HWND, setup: bool) {
             title(
                 dc,
                 area(18, 41, 221, 82),
-                if DELETE.get() {
+                if UPDATE.get() {
+                    "Upgrade relay"
+                } else if DELETE.get() {
                     "Delete relay"
                 } else {
                     "Set up your relay"
@@ -755,6 +834,39 @@ fn button(item: &windows_sys::Win32::UI::Controls::DRAWITEMSTRUCT) {
         RestoreDC(dc, saved);
     }
 }
+fn pick(h: HWND) -> Option<String> {
+    use windows_sys::Win32::{System::Com::*, UI::Shell::*};
+    unsafe {
+        let ok = CoInitializeEx(null(), COINIT_APARTMENTTHREADED as u32);
+        if ok < 0 {
+            return None;
+        }
+        let title = w("Tether Drop • Choose your shared folder");
+        let mut info = BROWSEINFOW::default();
+        info.hwndOwner = h;
+        info.lpszTitle = title.as_ptr();
+        info.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
+        let ptr = SHBrowseForFolderW(&info);
+        let mut buf = [0u16; 260];
+        let done = !ptr.is_null() && SHGetPathFromIDListW(ptr, buf.as_mut_ptr()) != 0;
+        CoTaskMemFree(ptr.cast());
+        CoUninitialize();
+        if done {
+            let dir = String::from_utf16(&buf[..buf.iter().position(|x| *x == 0)?]).ok()?;
+            if super::dropbox::root_ok(std::path::Path::new(&dir)) {
+                return Some(dir);
+            }
+            MessageBoxW(
+                h,
+                w("Choose a local folder on a fixed drive, outside system and program folders.")
+                    .as_ptr(),
+                w("Tether Drop").as_ptr(),
+                MB_ICONWARNING,
+            );
+        }
+        None
+    }
+}
 fn settings(h: HWND) {
     unsafe {
         let Ok(c) = read() else { return };
@@ -775,6 +887,33 @@ fn settings(h: HWND) {
             w(c.host.trim_start_matches("wss://")).as_ptr(),
         );
         AppendMenuW(menu, MF_SEPARATOR, 0, null());
+        if !c.upgraded && !c.host.is_empty() {
+            AppendMenuW(
+                menu,
+                MF_STRING,
+                45,
+                w("Upgrade relay for Drop and Touch…").as_ptr(),
+            );
+        }
+        for (id, label, on) in [
+            (40, "Tether Drop…", !c.features.folder.is_empty()),
+            (41, "Pulse", c.features.pulse),
+            (42, "Touch and Peek", c.features.touch),
+            (43, "Guardian alerts", c.features.guardian),
+            (44, "Never sleep", c.features.awake),
+        ] {
+            let disabled = c.paused
+                || c.auth.is_empty()
+                || c.until != 0
+                || (!c.upgraded && matches!(id, 40 | 42));
+            AppendMenuW(
+                menu,
+                MF_STRING | if on { MF_CHECKED } else { 0 } | if disabled { MF_GRAYED } else { 0 },
+                id,
+                w(label).as_ptr(),
+            );
+        }
+        AppendMenuW(menu, MF_SEPARATOR, 0, null());
         AppendMenuW(
             menu,
             MF_STRING | if c.host.is_empty() { MF_GRAYED } else { 0 },
@@ -794,7 +933,7 @@ fn settings(h: HWND) {
             null(),
         );
         DestroyMenu(menu);
-        if matches!(id, 28 | 29) {
+        if matches!(id, 28 | 29 | 40..=45) {
             PostMessageW(h, WM_COMMAND, id as _, 0);
         }
     }
@@ -840,8 +979,16 @@ unsafe extern "system" fn dialog(h: HWND, msg: u32, wp: usize, lp: isize) -> isi
                 let icon = LoadIconW(GetModuleHandleW(null()), 1usize as _);
                 SendMessageW(h, WM_SETICON, ICON_BIG as _, icon as _);
                 if setup {
-                    if DELETE.get() {
-                        label(h, 1, "Delete relay");
+                    if DELETE.get() || UPDATE.get() {
+                        label(
+                            h,
+                            1,
+                            if UPDATE.get() {
+                                "Upgrade relay"
+                            } else {
+                                "Delete relay"
+                            },
+                        );
                         if let Ok(c) = read() {
                             label(h, 10, &c.account)
                         }
@@ -915,7 +1062,11 @@ unsafe extern "system" fn dialog(h: HWND, msg: u32, wp: usize, lp: isize) -> isi
                     label(h, 11, "");
                     label(h, 12, "Checking Cloudflare...");
                     UpdateWindow(h);
-                    match cloud::install(&text(h, 10), &token, DELETE.get()) {
+                    match if UPDATE.get() {
+                        cloud::upgrade(&text(h, 10), &token)
+                    } else {
+                        cloud::install(&text(h, 10), &token, DELETE.get())
+                    } {
                         Ok(()) => {
                             EndDialog(h, 0);
                         }
@@ -966,7 +1117,7 @@ pub fn open(id: usize) {
         }
         result
     };
-    if id == 100 && !DELETE.get() {
+    if id == 100 && !DELETE.get() && !UPDATE.get() {
         std::process::exit(if rc == 0 { 0 } else { 1 })
     }
 }

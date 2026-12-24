@@ -321,7 +321,7 @@ private val line
     @Composable get() = colors.onSurface.copy(alpha = .16f)
 
 @Composable
-private fun Action(
+internal fun Action(
     label: String,
     click: () -> Unit,
     enabled: Boolean = true,
@@ -561,7 +561,7 @@ private fun Metric(title: String, value: String, modifier: Modifier, charging: B
 }
 
 @Composable
-private fun MainActivity.Dashboard(available: Dp) {
+internal fun MainActivity.Dashboard(available: Dp) {
     val ready = online && busy.isEmpty()
     val pad = ((available - 550.dp) / 9).coerceIn(8.dp, 40.dp)
     val view = LocalView.current
@@ -626,6 +626,7 @@ private fun MainActivity.Dashboard(available: Dp) {
             full.heightIn(min = 62.dp),
             icon = "Lock",
         )
+        if (tools.v4) QuickTools()
         if (online && !interactive && !pcLocked)
             Text(
                 "Sign in on the PC to use Lock and Camera.",
@@ -868,7 +869,7 @@ fun Remote(a: MainActivity, night: Boolean = isSystemInDarkTheme()) =
                                         )
                                     }
                                 }
-                            else -> Dashboard(available)
+                            else -> if (tools.v4) Pages(available, scroll) else Dashboard(available)
                         }
                     }
                     if (note.isNotEmpty() && note != "Saved to gallery" && note != "PC locked") {

@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.0.0 · validation candidate
+
+- Added opt-in Drop, Pulse, Touch with text and Peek, and Guardian failure timestamps.
+- Added continuous system availability and a separate display power request.
+- Introduced a bounded, higher-throughput relay option with existing-pair migration. Preserved legacy controls and the signing identity check.
+
 ## 3.0.0 · candidate
 
 - Simplified both dashboards with a shared T mark, a blue wave that responds to activity, and light and dark themes.

@@ -24,6 +24,17 @@ import org.json.JSONObject
 data class Lens(val id: String, val name: String)
 
 class MainActivity : ComponentActivity() {
+    internal val tools = Workspace(this)
+    internal val selectFile =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { tools.chosen(it) }
+
+    internal fun matches(k: Keys) = k == keys && active && !guard.isDeviceLocked
+
+    internal fun feature(op: String, data: JSONObject): Boolean {
+        if (!foreground || !online || !active || guard.isDeviceLocked) return false
+        return connection?.command(op, data.toString()) == true
+    }
+
     val vault by lazy { Vault(this) }
     private val guard by lazy { getSystemService(KeyguardManager::class.java) }
     private var keys: Keys? = null
@@ -175,6 +186,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun lock() {
+        tools.reset()
         vault.cancel()
         keys = null
         active = false
@@ -255,6 +267,7 @@ class MainActivity : ComponentActivity() {
         else if (busy.isNotEmpty() && busy != "status") note = "Connection ended • outcome unknown"
         busy = ""
         online = false
+        tools.offline()
         allowed = false
         interactive = false
         picker = false
@@ -345,7 +358,7 @@ class MainActivity : ComponentActivity() {
         if (!online || connection == null) return
         uptime = (t - uptimeBase) / 1000
         pendingPower = powerAt != 0L && t - powerAt < 15000
-        if (busy.isEmpty() && syncDeadline == 0L && !finding) {
+        if (!tools.touchPrompt && busy.isEmpty() && syncDeadline == 0L && !finding) {
             if (t >= refresh) poll()
             else if (allowed && t >= nextScan && image == null) send("scan")
         }
@@ -439,6 +452,10 @@ class MainActivity : ComponentActivity() {
     }
 
     internal fun receive(o: JSONObject, photo: ByteArray?) {
+        if (o.has("feature") && o.has("seq")) {
+            tools.deliver(o)
+            return
+        }
         val isStatus = o.has("uptime") && paired
         // The PC replies in order. A read can be ahead of an action on the wire.
         // Its reply must not clear the action or consume its deadline.
@@ -469,6 +486,7 @@ class MainActivity : ComponentActivity() {
             isStatus -> {
                 refreshing = false
                 syncDeadline = 0
+                tools.status(o)
                 refresh = clock() + 4000
                 uptime = o.getLong("uptime")
                 uptimeBase = clock() - uptime * 1000

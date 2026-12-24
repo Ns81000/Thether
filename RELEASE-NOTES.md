@@ -1,13 +1,22 @@
-# Tether 3.0.0 · validation candidate
+# Tether 4.0.0 · validation candidate
 
-Android puts Lock PC above the camera picker and power controls. Windows groups the paired phone, pause control and camera permission on one screen. Both dashboards follow your system theme. The connection shares the Windows computer name and Android model over the authenticated, encrypted channel. Earlier versions use generic labels.
+Tether connects one Android phone to its owner's Windows 11 PC over an encrypted channel through a user-owned Cloudflare relay. This release keeps the existing pairing and adds optional pages. The Android app requires Android 11 or newer.
 
-For Windows 11 x64 and Android 11 or later. Use the installers ZIP for the illustrated setup guide and dependency notices. Verify SHA256SUMS before installing. Save the Android signer fingerprint for later comparison. The Windows binaries have no Authenticode signature. Android requires sideloading subject to local verification and device policies.
+## Upgrade
 
-Install on Windows as the owner using a short-lived Cloudflare Workers Scripts Edit token for one Free account. Revoke it after use. Save work and restart at the installer prompt. Install the APK, pair in person and check on mobile data. Unpair and remove an earlier disposable-key phone build before switching signers.
+1. Compare the downloads with SHA256SUMS and check the Android certificate against your existing copy. Windows installers are unsigned. Keep Windows protections enabled.
+2. Install Windows first and restart. Update Android in place. Basic controls continue to work through an existing relay.
+3. For Drop or Touch on an older relay, open Windows **Settings → Upgrade relay**. Use the same Cloudflare account and a fresh, temporary Workers Scripts Edit token scoped to that account. Revoke the token immediately afterward. This step updates the matching Tether Worker and preserves its binding and pairing. New installations already include this relay.
+4. Enable each optional feature locally. Replacing a phone resets all grants. There is no local network discovery.
 
-Status and power depend on an awake, connected PC. Camera and lock require the original unlocked desktop. Photos require explicit local opt-in. **Force is the primary power choice and may discard unsaved work for all users.** Hold for two seconds, review the dialog and authenticate again. Normal requests remain available. Physical Windows 11, phone, camera, power and upgrade acceptance remains pending. No independent security audit.
+## Highlights
 
-For an in-place upgrade, install Windows first, restart and then update the APK with the same signing certificate. Pairing, existing photo choices and the relay are retained. No replacement token is needed. Test the refreshed dashboard on mobile data. Tap uptime or connection status for an immediate status check. Losing contact never confirms shutdown.
+- **Drop** supports authenticated browsing, downloads to Downloads/Tether and uploads to one Windows folder. Fixed-drive read access needs separate local consent. Uploads cannot overwrite existing files. Keep both apps connected and the phone foregrounded. Brief interruptions can resume in the same active session.
+- **Pulse** takes on-demand snapshots of CPU, memory, optional GPU engine utilization, storage, network rates and large working sets. Missing values display as unavailable.
+- **Touch** offers mouse gestures, text entry and a hold-to-view cursor crop after local Windows approval. The PC shows an indicator. Escape, locking and loss of the session stop control.
+- **Guardian** shows up to eight recent local failed sign-in or unlock events when Windows logs them. Encrypted timestamps are available when the app reconnects. No lock-screen photography, passwords or background push.
+- **Never sleep** persists across restarts until disabled or the pairing is revoked. **Display off** requests monitor power saving. User activity may wake displays immediately.
 
-Tether is licensed under MIT. Both archives include LICENSE and NOTICES.txt.
+## Before relying on the release
+
+Test file recovery, power behavior, auditing, graphics drivers, control latency, Windows session changes and authentication on real devices. Simulated and hosted checks cannot establish physical reliability. Windows Hello and PIN failures do not always emit supported audit events. A paired phone with drive access can read sensitive personal files even while Windows is locked. Prefer a dedicated transfer folder. Cloudflare Free quotas and network conditions limit throughput.

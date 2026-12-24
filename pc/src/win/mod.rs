@@ -25,7 +25,11 @@ use windows_sys::Win32::{
 };
 mod camera;
 mod cloud;
+mod dropbox;
 mod ipc;
+mod pulse;
+mod system;
+mod touch;
 mod ui;
 const NAME: &str = "TetherPC";
 fn w(s: &str) -> Vec<u16> {
@@ -88,13 +92,24 @@ struct Pc {
     auth: std::cell::RefCell<String>,
     owner: String,
     camera: bool,
+    features: Features,
+    upgraded: bool,
+    meter: std::cell::RefCell<pulse::Meter>,
 }
 impl Host for Pc {
     fn alive(&self) -> bool {
         !STOP.load(SeqCst)
             && self.network == NETWORK.load(SeqCst)
             && read().is_ok_and(|c| {
-                !c.paused && c.auth == *self.auth.borrow() && c.camera == self.camera
+                !c.paused
+                    && c.auth == *self.auth.borrow()
+                    && c.camera == self.camera
+                    && c.upgraded == self.upgraded
+                    && (c.features == self.features || {
+                        let mut f = c.features;
+                        f.awake = self.features.awake;
+                        f == self.features
+                    })
             })
     }
     fn phone(&self, connected: bool) {
@@ -102,6 +117,7 @@ impl Host for Pc {
         if connected {
             let _ = fs::write(path("phone"), b"");
         } else {
+            self.meter.replace(Default::default());
             let _ = fs::remove_file(path("phone"));
         }
     }
@@ -138,7 +154,11 @@ impl Host for Pc {
         unsafe {
             let mut info = SYSTEM_POWER_STATUS::default();
             let locked = ipc::locked();
-            let mut v = json!({"protocol":3,"computer":device_name(),"locked":locked,"uptime":GetTickCount64()/1000,"camera":self.camera,"interactive":locked!=Some(true) && ipc::available(&self.owner)});
+            let mut v = json!({"protocol":4,"pulse":self.features.pulse,"touch":self.upgraded && self.features.touch,"files":self.upgraded && !self.features.folder.is_empty(),"guardian":self.features.guardian,"computer":device_name(),"locked":locked,"uptime":GetTickCount64()/1000,"camera":self.camera,"interactive":locked!=Some(true) && ipc::available(&self.owner)});
+            if self.features.pulse {
+                self.meter.borrow_mut().expire()
+            }
+            system::report(&mut v);
             if GetSystemPowerStatus(&mut info) != 0
                 && info.BatteryFlag != 255
                 && info.BatteryFlag & 128 == 0
@@ -155,6 +175,35 @@ impl Host for Pc {
         }
     }
     fn action(&self, op: &str, id: &str) -> Result<(Value, Vec<u8>)> {
+        if self.features.allows(op, self.upgraded) {
+            if !self.alive() {
+                return Err("revoked".into());
+            }
+            if op == "pulse" {
+                let v = self.meter.borrow_mut().snapshot()?;
+                return Ok((v, vec![]));
+            }
+            if op.starts_with("awake-") {
+                let _lock = guard()?;
+                if !self.alive() {
+                    return Err("revoked".into());
+                }
+                let mut c = read()?;
+                c.features.awake = op == "awake-on";
+                write(&c)?;
+                return Ok((json!({"accepted":true}), vec![]));
+            }
+            let mut req: Value = serde_json::from_str(id)?;
+            if op == "files" {
+                req["root"] = json!(self.features.folder);
+                req["volumes"] = json!(self.features.volumes)
+            }
+            let answer = ipc::request(&self.owner, op, &req.to_string(), || self.alive())?;
+            if !self.alive() {
+                return Err("revoked".into());
+            }
+            return Ok(answer);
+        }
         if matches!(op, "lock" | "capture" | "scan" | "select") {
             let mut c = read()?;
             if !self.alive() {
@@ -296,12 +345,17 @@ fn service(_: Vec<std::ffi::OsString>) {
         NotifyIpInterfaceChange(0, Some(changed), null(), false, &mut notification);
     }
     let worker = thread::spawn(worker);
+    let mut settings = system::Settings::default();
     while !STOP.load(SeqCst) {
+        if let Ok(c) = read() {
+            settings.update(Some(&c));
+        }
         if worker.is_finished() {
             std::process::exit(1)
         }
         thread::sleep(Duration::from_secs(1))
     }
+    settings.update(None);
     status.current_state = ServiceState::Stopped;
     status.controls_accepted = ServiceControlAccept::empty();
     let _ = handle.set_service_status(status);
@@ -324,6 +378,9 @@ fn worker() {
             owner: c.owner.clone(),
             auth: c.auth.clone().into(),
             camera: c.camera,
+            features: c.features.clone(),
+            upgraded: c.upgraded,
+            meter: Default::default(),
         };
         let start = Instant::now();
         let _ = run(&mut c, &pc, &mut power);

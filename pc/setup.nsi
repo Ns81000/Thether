@@ -14,10 +14,10 @@ OutFile "Tether-Setup.exe"
 InstallDir "$PROGRAMFILES64\Tether"
 SetCompressor /SOLID lzma
 ShowInstDetails show
-VIProductVersion 3.0.0.0
+VIProductVersion 4.0.0.0
 VIAddVersionKey "ProductName" "Tether"
 VIAddVersionKey "FileDescription" "Tether for Windows 11"
-VIAddVersionKey "FileVersion" "3.0.0"
+VIAddVersionKey "FileVersion" "4.0.0"
 VIAddVersionKey "LegalCopyright" "Tether"
 !define MUI_WELCOMEFINISHPAGE_BITMAP "welcome.bmp"
 !define MUI_WELCOMEPAGE_TITLE "Connect your PC to Tether"
@@ -115,7 +115,7 @@ Section "Tether"
  ${EndIf}
  WriteUninstaller "$INSTDIR\Uninstall.exe"
  WriteRegStr HKLM "${Key}" "DisplayName" "Tether"
- WriteRegStr HKLM "${Key}" "DisplayVersion" "3.0.0"
+ WriteRegStr HKLM "${Key}" "DisplayVersion" "4.0.0"
  WriteRegStr HKLM "${Key}" "InstallLocation" "$INSTDIR"
  WriteRegStr HKLM "${Key}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Run" "TetherPC" '"$INSTDIR\Tether.exe" session'
@@ -172,6 +172,7 @@ Section "Uninstall"
  Delete "$INSTDIR\private\contact"
  Delete "$INSTDIR\private\phone"
  Delete "$INSTDIR\private\mutex"
+ Delete "$INSTDIR\private\failed-login"
  RMDir "$INSTDIR\private"
  Delete /REBOOTOK "$INSTDIR\Tether.exe"
  Delete /REBOOTOK "$INSTDIR\previous.exe"

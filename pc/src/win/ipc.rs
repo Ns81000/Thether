@@ -140,6 +140,9 @@ pub fn request(
         return Err("revoked".into());
     }
     let cmd = format!("{op}:{id}\n");
+    if cmd.len() > 65000 {
+        return Err("size".into());
+    }
     pipe.write_all(cmd.as_bytes())?;
     let mut bytes = Vec::new();
     let start = Instant::now();
@@ -176,7 +179,13 @@ pub fn request(
             return Err("timeout".into());
         }
         if count == 0 {
-            thread::sleep(Duration::from_millis(30));
+            thread::sleep(Duration::from_millis(
+                if matches!(op, "files" | "touch" | "peek") {
+                    2
+                } else {
+                    30
+                },
+            ));
             continue;
         }
         let mut buf = [0; 16384];
@@ -270,7 +279,7 @@ fn open_listener(session: u32) -> Result<File> {
                 PIPE_REJECT_REMOTE_CLIENTS,
                 1,
                 65536,
-                256,
+                65536,
                 1000,
                 &sa,
             );
@@ -307,14 +316,52 @@ pub fn serve() -> Result<()> {
     }
 }
 fn respond(file: &mut File) -> Result<()> {
-    let mut cmd = [0; 128];
-    let n = file.read(&mut cmd)?;
-    let (op, id) = std::str::from_utf8(&cmd[..n])?
+    let mut cmd = Vec::with_capacity(256);
+    let mut buf = [0; 4096];
+    while !cmd.ends_with(b"\n") {
+        let n = file.read(&mut buf)?;
+        if n == 0 || cmd.len() + n > 65000 {
+            return Err("size".into());
+        }
+        cmd.extend_from_slice(&buf[..n])
+    }
+    let (op, id) = std::str::from_utf8(&cmd)?
         .trim_end()
         .split_once(':')
         .ok_or("closed")?;
-    let (v, b) = if !unlocked() {
+    let (v, b) = if op == "files" {
+        (
+            dropbox::execute(id)
+                .unwrap_or_else(|_| json!({"error":"File unavailable, restricted or changed."})),
+            vec![],
+        )
+    } else if !unlocked() {
         (json!({"error":"Unlock Windows first"}), vec![])
+    } else if matches!(op, "touch" | "peek") {
+        (
+            touch::execute(op, id).unwrap_or_else(
+                |_| json!({"error":"Control stopped. Check approval and unlock Windows."}),
+            ),
+            vec![],
+        )
+    } else if op == "display-off" {
+        if touch::active() {
+            (json!({"error":"Stop Touch first"}), vec![])
+        } else {
+            let mut r = 0;
+            check(unsafe {
+                SendMessageTimeoutW(
+                    HWND_BROADCAST,
+                    WM_SYSCOMMAND,
+                    SC_MONITORPOWER as usize,
+                    2,
+                    SMTO_ABORTIFHUNG,
+                    500,
+                    &mut r,
+                ) as i32
+            })?;
+            (json!({"accepted":true}), vec![])
+        }
     } else if op == "ready" {
         (json!({"unlocked":true}), vec![])
     } else if op == "lock" {

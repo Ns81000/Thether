@@ -14,7 +14,7 @@ export default {
     return env.LINK.get(env.LINK.idFromName("owner")).fetch(req)
   }
 }
-type State = {role:string, phone:string, start:number,count:number}
+type State = {role:string, phone:string, start:number,count:number,fast:boolean,total:number}
 export class Link {
   constructor(private ctx:DurableObjectState,private env:Env){}
   socket(role:string) {
@@ -38,7 +38,7 @@ export class Link {
     }
     const [client, server] = Object.values(new WebSocketPair())
     this.ctx.acceptWebSocket(server,[role])
-    server.serializeAttachment({role,phone,start:Date.now(),count:0})
+    server.serializeAttachment({role,phone,start:Date.now(),count:0,fast:role==="pc"?req.headers.get("X-Tether")==="4":pc!.deserializeAttachment().fast===true,total:0})
     if(role==="phone")pc!.send(new Uint8Array([1]))
     return new Response(null,{status:101,webSocket:client})
   }
@@ -46,9 +46,9 @@ export class Link {
     const state:State=ws.deserializeAttachment()
     const pc=state.role==="pc"
     if(this.socket(state.role)!==ws)return
-    if(Date.now()-state.start>=10000){state.count=0;state.start=Date.now()}
-    if(typeof data==="string" || !data.byteLength || data.byteLength>(pc?65535:2048) ||
-        ++state.count>(pc?120:24)){ws.close(4003);return}
+    if(Date.now()-state.start>=10000){state.count=0;state.total=0;state.start=Date.now()}
+    if(typeof data==="string" || !data.byteLength || data.byteLength>(pc||state.fast?65535:2048) ||
+        ++state.count>(state.fast?1400:pc?120:24) || (state.total=(state.total||0)+data.byteLength)>64*1024*1024){ws.close(4003);return}
     ws.serializeAttachment(state)
     if(pc && data.byteLength===1){
       if(new Uint8Array(data)[0]===2)this.socket("phone")?.close(4004)

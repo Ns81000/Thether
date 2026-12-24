@@ -27,6 +27,10 @@ pub fn hash(s: &str) -> String {
 const PATTERN: &str = "Noise_NK_25519_ChaChaPoly_SHA256";
 #[derive(Serialize, Deserialize, Clone)]
 pub struct Config {
+    #[serde(default)]
+    pub features: Features,
+    #[serde(default)]
+    pub upgraded: bool,
     pub host: String,
     pub pc: String,
     pub relay: String,
@@ -40,6 +44,27 @@ pub struct Config {
     pub account: String,
     pub selected: String,
 }
+#[derive(Serialize, Deserialize, Default, Clone, PartialEq, Eq)]
+#[serde(default)]
+pub struct Features {
+    pub pulse: bool,
+    pub touch: bool,
+    pub guardian: bool,
+    pub awake: bool,
+    pub folder: String,
+    pub volumes: Vec<(String, u32)>,
+}
+impl Features {
+    pub fn allows(&self, op: &str, upgraded: bool) -> bool {
+        match op {
+            "awake-on" | "awake-off" | "display-off" => true,
+            "pulse" => self.pulse,
+            "touch" | "peek" => upgraded && self.touch,
+            "files" => upgraded && !self.folder.is_empty(),
+            _ => false,
+        }
+    }
+}
 impl Config {
     pub fn new() -> Self {
         let pair = snow::Builder::new(PATTERN.parse().unwrap())
@@ -47,6 +72,8 @@ impl Config {
             .unwrap();
         Self {
             host: String::new(),
+            features: Features::default(),
+            upgraded: false,
             pc: key(),
             relay: key(),
             private: hex::encode(pair.private),
@@ -78,6 +105,7 @@ impl Config {
             && bool::from(self.auth.as_bytes().ct_eq(secret))
     }
     pub fn revoke(&mut self) {
+        self.features = Features::default();
         self.relay = key();
         self.auth.clear();
         self.until = 0;
@@ -165,7 +193,14 @@ fn request(data: &[u8]) -> Result<Request> {
     let cmd: Request = serde_json::from_slice(data)?;
     // Only authenticated status reads may carry a display label, never a path
     // or an identifier used for authorization. Older clients send an empty id.
-    let valid_id = if cmd.op == "status" {
+    let valid_id = if matches!(
+        cmd.op.as_str(),
+        "files" | "touch" | "peek" | "pulse" | "display-off" | "awake-on" | "awake-off"
+    ) {
+        cmd.id.len() <= 60000
+            && (cmd.op == "files" || cmd.id.len() <= 4096)
+            && serde_json::from_str::<Value>(&cmd.id).is_ok_and(|v| v["seq"].as_u64().is_some())
+    } else if cmd.op == "status" {
         cmd.id.len() <= 64
             && cmd
                 .id
@@ -195,10 +230,11 @@ pub fn run(c: &mut Config, h: &impl Host, power: &mut Power) -> Result<()> {
     let mut req = format!("{}/pc", c.host).into_client_request()?;
     req.headers_mut()
         .insert("Authorization", format!("Bearer {}", c.pc).parse()?);
+    req.headers_mut().insert("X-Tether", "4".parse()?);
     req.headers_mut().insert("X-Phone", hash(&c.relay).parse()?);
     let mut cfg = tungstenite::protocol::WebSocketConfig::default();
-    cfg.max_message_size = Some(2048);
-    cfg.max_frame_size = Some(2048);
+    cfg.max_message_size = Some(65535);
+    cfg.max_frame_size = Some(65535);
     let uri = req.uri();
     let host = uri.host().ok_or("missing host")?;
     if uri.scheme_str() != Some("wss") && !(cfg!(test) && host == "127.0.0.1") {
@@ -229,7 +265,7 @@ pub fn run(c: &mut Config, h: &impl Host, power: &mut Power) -> Result<()> {
     let mut authorized = false;
     let mut named = false;
     let mut session = String::new();
-    let mut buf = [0; 2048];
+    let mut buf = vec![0; 65535];
     while h.alive() && seen.elapsed().as_secs() < 65 {
         if c.until != 0 && c.until <= now() {
             return Ok(());
@@ -323,6 +359,22 @@ pub fn run(c: &mut Config, h: &impl Host, power: &mut Power) -> Result<()> {
                     named = true;
                 }
                 h.status()
+            }
+            "files" | "pulse" | "touch" | "peek" | "display-off" | "awake-on" | "awake-off" => {
+                let mut id: Value = serde_json::from_str(&cmd.id)?;
+                id["session"] = json!(session);
+                let mut answer = if c.features.allows(op, c.upgraded) {
+                    h.action(op,&id.to_string()).map(|r|r.0).unwrap_or_else(|_|json!({"error":"Action unavailable. Check the Windows session and permissions."}))
+                } else {
+                    json!({"error":"Disabled on PC"})
+                };
+                answer["seq"] = id["seq"].clone();
+                answer["feature"] = json!(op);
+                if answer.to_string().len() > 65000 {
+                    json!({"feature":op,"seq":id["seq"],"error":"Reply too large"})
+                } else {
+                    answer
+                }
             }
             "prepare-restart" | "prepare-shutdown" => power.prepare(&op[8..], &session, &c.auth),
             "lock" | "scan" | "capture" | "select" | "restart" | "shutdown" | "force-restart"
@@ -491,6 +543,25 @@ mod tests {
         assert!(p.prepare("shutdown", "d", "owner")["error"].is_string());
     }
     #[test]
+    fn permissions_default_off_and_revoke() {
+        let mut config = serde_json::to_value(Config::new()).unwrap();
+        config.as_object_mut().unwrap().remove("features");
+        config.as_object_mut().unwrap().remove("upgraded");
+        let mut c: Config = serde_json::from_value(config).unwrap();
+        assert!(!c.upgraded);
+        for op in ["files", "touch", "peek", "pulse", "unknown"] {
+            assert!(!c.features.allows(op, true))
+        }
+        c.features.touch = true;
+        c.features.folder = "sample".into();
+        c.features.awake = true;
+        assert!(!c.features.allows("touch", false));
+        assert!(!c.features.allows("files", false));
+        assert!(c.features.allows("peek", true));
+        c.invite();
+        assert!(c.features == Features::default());
+    }
+    #[test]
     #[ignore = "requires local relay"]
     fn simulate() {
         struct Sim {
@@ -523,6 +594,12 @@ mod tests {
             fn action(&self, op: &str, id: &str) -> Result<(Value, Vec<u8>)> {
                 let devices = json!({"devices":[{"id":"a".repeat(64),"name":"Desk"}]});
                 Ok(match op {
+                    "pulse" => (json!({"cpu":15}), vec![]),
+                    "files" => {
+                        let obj: Value = serde_json::from_str(id)?;
+                        assert!(obj["session"].as_str().is_some_and(|s| s.len() == 64));
+                        (json!({"size":obj["data"].as_str().unwrap().len()}), vec![])
+                    }
                     "select" if self.config.borrow_mut().select(&devices, id) => {
                         (json!({"selected":id}), vec![])
                     }
@@ -546,6 +623,9 @@ mod tests {
         c.pc = "a".repeat(64);
         let qr = c.invite();
         c.camera = true;
+        c.features.pulse = true;
+        c.features.folder = "fixture".into();
+        c.upgraded = true;
         std::fs::write(std::env::var("QR_FILE").unwrap(), qr).unwrap();
         let sim = Sim {
             config: std::cell::RefCell::new(c.clone()),

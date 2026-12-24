@@ -75,6 +75,33 @@ class RenderTest {
 
     @Test
     @Config(sdk = [33])
+    fun v4PermissionsAndMotion() {
+        val t = rule.activity.tools
+        rule.runOnIdle {
+            t.status(org.json.JSONObject("""{"protocol":4,"pulse":true,"files":true}"""))
+            Assert.assertEquals(listOf("Home", "Files", "Pulse"), t.screens)
+            t.entry = true
+            t.path = listOf("Documents")
+            t.status(org.json.JSONObject("""{"protocol":3}"""))
+            Assert.assertEquals(listOf("Home"), t.screens)
+            Assert.assertFalse(t.entry)
+            Assert.assertTrue(t.path.isEmpty())
+            val motion = Movement()
+            motion.x = 0.4f
+            Assert.assertNull(motion.take())
+            motion.x += 2.3f
+            motion.y = -4f
+            val first = motion.take()!!
+            Assert.assertEquals(2, first.getInt("x"))
+            Assert.assertEquals(-4, first.getInt("y"))
+            motion.x += .4f
+            Assert.assertEquals(1, motion.take()!!.getInt("x"))
+            Assert.assertNull(motion.take())
+        }
+    }
+
+    @Test
+    @Config(sdk = [33])
     fun holdSafety() {
         val enabled = androidx.compose.runtime.mutableStateOf(true)
         var count = 0
@@ -161,6 +188,9 @@ class RenderTest {
             a.online = true
             a.interactive = true
             a.pcName = "Studio PC"
+            a.tools.status(
+                org.json.JSONObject("""{"protocol":4,"files":true,"pulse":true,"touch":true}""")
+            )
             a.uptime = 32678
             a.allowed = true
             a.cameras = listOf(Lens("1fcc", "Desk camera"))
@@ -183,6 +213,18 @@ class RenderTest {
             rule.onNodeWithText("Lock PC").assertIsDisplayed()
             rule.onNodeWithText("Shut Down").assertHasClickAction()
             snapshot(night.toString())
+            rule.onNodeWithText("Never sleep").assertHasClickAction()
+            rule.onNodeWithText("Display off").assertHasClickAction()
+            if (size == "large") {
+                rule.onNodeWithText("Files").performClick()
+                rule.onNodeWithText("Browse PC").assertHasClickAction()
+                snapshot("files-$night")
+                rule.onNodeWithText("Touch").performClick()
+                rule.onNodeWithText("Request control").assertHasClickAction()
+                snapshot("touch-$night")
+                rule.onNodeWithText("Home").performClick()
+                rule.waitForIdle()
+            }
             rule.onNodeWithContentDescription("PC options").performScrollTo().performClick()
             rule.onNodeWithText("Refresh status").assertHasClickAction()
             rule.onNodeWithText("Cancel").performClick()
