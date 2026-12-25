@@ -264,7 +264,7 @@ fn manage(h: HWND, id: i32) -> Result<()> {
             }
             c.camera = false;
         }
-        40..=45 => {
+        40 | 41 | 44 | 45 => {
             if id == 45 {
                 drop(_lock);
                 UPDATE.set(true);
@@ -316,26 +316,6 @@ fn manage(h: HWND, id: i32) -> Result<()> {
                     return Ok(());
                 }
                 41 => f.pulse = !f.pulse,
-                42 if c.upgraded => {
-                    if f.touch
-                        || ask(
-                            h,
-                            "Enable remote keyboard, mouse and cursor previews? Each session must also be approved on this unlocked PC. Press Esc on the PC to stop it.",
-                        )
-                    {
-                        f.touch = !f.touch
-                    }
-                }
-                43 => {
-                    if f.guardian
-                        || ask(
-                            h,
-                            "Report failed local sign-ins and unlocks to your paired phone? Requires Windows failure auditing. No passwords or images are recorded.",
-                        )
-                    {
-                        f.guardian = !f.guardian
-                    }
-                }
                 44 => f.awake = !f.awake,
                 _ => return Ok(()),
             }
@@ -888,24 +868,15 @@ fn settings(h: HWND) {
         );
         AppendMenuW(menu, MF_SEPARATOR, 0, null());
         if !c.upgraded && !c.host.is_empty() {
-            AppendMenuW(
-                menu,
-                MF_STRING,
-                45,
-                w("Upgrade relay for Drop and Touch…").as_ptr(),
-            );
+            AppendMenuW(menu, MF_STRING, 45, w("Upgrade relay for Drop…").as_ptr());
         }
         for (id, label, on) in [
             (40, "Tether Drop…", !c.features.folder.is_empty()),
             (41, "Pulse", c.features.pulse),
-            (42, "Touch and Peek", c.features.touch),
-            (43, "Guardian alerts", c.features.guardian),
             (44, "Never sleep", c.features.awake),
         ] {
-            let disabled = c.paused
-                || c.auth.is_empty()
-                || c.until != 0
-                || (!c.upgraded && matches!(id, 40 | 42));
+            let disabled =
+                c.paused || c.auth.is_empty() || c.until != 0 || (!c.upgraded && id == 40);
             AppendMenuW(
                 menu,
                 MF_STRING | if on { MF_CHECKED } else { 0 } | if disabled { MF_GRAYED } else { 0 },
@@ -933,7 +904,7 @@ fn settings(h: HWND) {
             null(),
         );
         DestroyMenu(menu);
-        if matches!(id, 28 | 29 | 40..=45) {
+        if matches!(id, 28 | 29 | 40 | 41 | 44 | 45) {
             PostMessageW(h, WM_COMMAND, id as _, 0);
         }
     }

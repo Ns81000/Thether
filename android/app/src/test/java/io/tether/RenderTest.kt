@@ -75,10 +75,10 @@ class RenderTest {
 
     @Test
     @Config(sdk = [33])
-    fun v4PermissionsAndMotion() {
+    fun legacyPermissionsAreIgnoredAndRevocationClearsFiles() {
         val t = rule.activity.tools
         rule.runOnIdle {
-            t.status(org.json.JSONObject("""{"protocol":4,"pulse":true,"files":true}"""))
+            t.status(org.json.JSONObject("""{"protocol":4,"pulse":true,"files":true,"touch":true,"guardian":true}"""))
             Assert.assertEquals(listOf("Home", "Files", "Pulse"), t.screens)
             t.entry = true
             t.path = listOf("Documents")
@@ -86,17 +86,6 @@ class RenderTest {
             Assert.assertEquals(listOf("Home"), t.screens)
             Assert.assertFalse(t.entry)
             Assert.assertTrue(t.path.isEmpty())
-            val motion = Movement()
-            motion.x = 0.4f
-            Assert.assertNull(motion.take())
-            motion.x += 2.3f
-            motion.y = -4f
-            val first = motion.take()!!
-            Assert.assertEquals(2, first.getInt("x"))
-            Assert.assertEquals(-4, first.getInt("y"))
-            motion.x += .4f
-            Assert.assertEquals(1, motion.take()!!.getInt("x"))
-            Assert.assertNull(motion.take())
         }
     }
 
@@ -189,7 +178,7 @@ class RenderTest {
             a.interactive = true
             a.pcName = "Studio PC"
             a.tools.status(
-                org.json.JSONObject("""{"protocol":4,"files":true,"pulse":true,"touch":true}""")
+                org.json.JSONObject("""{"protocol":4,"files":true,"pulse":true}""")
             )
             a.uptime = 32678
             a.allowed = true
@@ -219,9 +208,9 @@ class RenderTest {
                 rule.onNodeWithText("Files").performClick()
                 rule.onNodeWithText("Browse PC").assertHasClickAction()
                 snapshot("files-$night")
-                rule.onNodeWithText("Touch").performClick()
-                rule.onNodeWithText("Request control").assertHasClickAction()
-                snapshot("touch-$night")
+                rule.onNodeWithText("Pulse").performClick()
+                rule.onNodeWithText("CPU").assertIsDisplayed()
+                rule.onNodeWithText("GPU process peak").assertIsDisplayed()
                 rule.onNodeWithText("Home").performClick()
                 rule.waitForIdle()
             }

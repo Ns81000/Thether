@@ -358,7 +358,7 @@ class MainActivity : ComponentActivity() {
         if (!online || connection == null) return
         uptime = (t - uptimeBase) / 1000
         pendingPower = powerAt != 0L && t - powerAt < 15000
-        if (!tools.touchPrompt && busy.isEmpty() && syncDeadline == 0L && !finding) {
+        if (busy.isEmpty() && syncDeadline == 0L && !finding) {
             if (t >= refresh) poll()
             else if (allowed && t >= nextScan && image == null) send("scan")
         }

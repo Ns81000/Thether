@@ -81,8 +81,6 @@ class IntegrationTest {
             assertEquals(camera, take().getString("selected"))
             assertTrue(reconnected.command("status", "Pixel 8"))
             assertTrue(take().has("uptime"))
-            assertTrue(reconnected.command("touch", args("begin").put("seq", 60).toString()))
-            assertTrue(take().has("error"))
             assertTrue(reconnected.command("pulse", args("read").put("seq", 61).toString()))
             val m = take()
             assertEquals(61, m.getInt("seq"))

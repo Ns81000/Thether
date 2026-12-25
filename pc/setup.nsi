@@ -14,10 +14,10 @@ OutFile "Tether-Setup.exe"
 InstallDir "$PROGRAMFILES64\Tether"
 SetCompressor /SOLID lzma
 ShowInstDetails show
-VIProductVersion 4.0.0.0
+VIProductVersion 4.0.1.0
 VIAddVersionKey "ProductName" "Tether"
 VIAddVersionKey "FileDescription" "Tether for Windows 11"
-VIAddVersionKey "FileVersion" "4.0.0"
+VIAddVersionKey "FileVersion" "4.0.1"
 VIAddVersionKey "LegalCopyright" "Tether"
 !define MUI_WELCOMEFINISHPAGE_BITMAP "welcome.bmp"
 !define MUI_WELCOMEPAGE_TITLE "Connect your PC to Tether"
@@ -115,11 +115,13 @@ Section "Tether"
  ${EndIf}
  WriteUninstaller "$INSTDIR\Uninstall.exe"
  WriteRegStr HKLM "${Key}" "DisplayName" "Tether"
- WriteRegStr HKLM "${Key}" "DisplayVersion" "4.0.0"
+ WriteRegStr HKLM "${Key}" "DisplayVersion" "4.0.1"
  WriteRegStr HKLM "${Key}" "InstallLocation" "$INSTDIR"
  WriteRegStr HKLM "${Key}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Run" "TetherPC" '"$INSTDIR\Tether.exe" session'
  CreateShortCut "$SMPROGRAMS\Tether.lnk" "$INSTDIR\Tether.exe" "manage"
+ ; Discard the retired 4.0.0 sign-in journal only after a successful upgrade.
+ Delete /REBOOTOK "$INSTDIR\private\failed-login"
  Delete /REBOOTOK "$INSTDIR\previous.exe"
  Goto done
  cleanup:

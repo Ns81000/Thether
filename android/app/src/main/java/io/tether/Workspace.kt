@@ -23,10 +23,6 @@ internal class Workspace(private val a: MainActivity) {
     var v4 by mutableStateOf(false)
     var screens by mutableStateOf(listOf("Home"))
     var awake by mutableStateOf(false)
-    var guardEnabled by mutableStateOf(false)
-    var guardError by mutableStateOf(false)
-    var failures by mutableStateOf(emptyList<Long>())
-    var touchPrompt by mutableStateOf(false)
     var entry by mutableStateOf(false)
     var path by mutableStateOf(emptyList<String>())
     var items by mutableStateOf(emptyList<Item>())
@@ -53,18 +49,9 @@ internal class Workspace(private val a: MainActivity) {
             add("Home")
             if (o.optBoolean("files")) add("Files")
             if (o.optBoolean("pulse")) add("Pulse")
-            if (o.optBoolean("touch")) add("Touch")
         }
         if ("Files" !in screens) clearDrop()
         awake = o.optBoolean("awake")
-        guardEnabled = o.optBoolean("guardian")
-        guardError = o.optBoolean("guardianError")
-        failures =
-            if (guardEnabled)
-                o.optJSONArray("failures")
-                    ?.let { list -> List(list.length().coerceAtMost(8)) { list.getLong(it) } }
-                    .orEmpty()
-            else emptyList()
     }
 
     fun reset() {
@@ -90,7 +77,6 @@ internal class Workspace(private val a: MainActivity) {
         val copy = pending.values.toList()
         pending.clear()
         copy.forEach { it.completeExceptionally(IOException("Disconnected")) }
-        touchPrompt = false
     }
 
     fun deliver(o: JSONObject) {
@@ -105,12 +91,7 @@ internal class Workspace(private val a: MainActivity) {
             pending[n] = answer
             try {
                 if (!a.feature(op, body.put("seq", n))) throw IOException("Not connected")
-                val result =
-                    withTimeout(
-                        if (op == "touch" && body.optString("kind") == "begin") 18000L else 10000L
-                    ) {
-                        answer.await()
-                    }
+                val result = withTimeout(10000L) { answer.await() }
                 check(result.getString("feature") == op)
                 if (result.has("error")) throw IllegalStateException(result.getString("error"))
                 result

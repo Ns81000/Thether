@@ -22,6 +22,6 @@ There has been no independent security audit. Complete physical tests before rel
 
 Permissions are stored on the PC and reset on unpair. Drop uses the signed-in console owner's non-elevated helper and is the exception to the unlocked desktop requirement. The phone app requires local reauthentication for browsing and upload. This is an app-side check. A compromised paired client can act within every PC grant. Use the smallest possible share. Hidden and system paths, alternate streams and links are filtered, and the final read handle must match the expected path. Uploads use a separate unguessable temporary name, ordered offsets, a final SHA-256 check and a non-replacing move. Active transfers require continued authorization. An interrupted final acknowledgment does not prove a transfer failed.
 
-Touch requires an additional local grant bound to the authenticated channel. The helper refuses input on non-default desktops. Peek is a small screen capture and can expose sensitive content near the pointer. Guardian retains up to eight failure timestamps protected with DPAPI in the restricted installation directory. Pause, disable or revoke access on the PC if the phone is lost. A screen power request provides no access control.
+Pause, disable or revoke access on the PC if the phone is lost. A screen power request provides no access control.
 
 The relay does not store transfers. V4 peers negotiate a larger bounded message budget. Keep mobile data usage and the [Cloudflare limits](https://developers.cloudflare.com/durable-objects/platform/limits/) in mind.

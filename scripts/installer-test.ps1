@@ -29,8 +29,11 @@ $provision = 'SetOutPath "$INSTDIR\private"
 File "/oname=owner.json" fixture.json
 SetOutPath "$INSTDIR"' + "`n StrCpy `$0 0"
 if ((Invoke-Fixture $provision) -ne 0) {throw 'Install failed'}
+$journal = Join-Path $dir 'private\failed-login'
+Set-Content -Path $journal -Value 'synthetic retired journal'
 $original=(Get-FileHash "$dir\private\owner.json").Hash
 if ((Invoke-Fixture 'StrCpy $0 1') -ne 0) {throw 'Upgrade ran provisioning'}
+if (Test-Path $journal) {throw 'Retired local history survived upgrade'}
 if ((Get-FileHash "$dir\private\owner.json").Hash -ne $original) {throw 'Lost configuration'}
 if ((Get-Service TetherPC).Status -ne 'Running') {throw 'Service not running'}
 if ($env:MEASURE_IDLE -eq '1') {

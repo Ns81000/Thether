@@ -48,8 +48,6 @@ pub struct Config {
 #[serde(default)]
 pub struct Features {
     pub pulse: bool,
-    pub touch: bool,
-    pub guardian: bool,
     pub awake: bool,
     pub folder: String,
     pub volumes: Vec<(String, u32)>,
@@ -59,7 +57,6 @@ impl Features {
         match op {
             "awake-on" | "awake-off" | "display-off" => true,
             "pulse" => self.pulse,
-            "touch" | "peek" => upgraded && self.touch,
             "files" => upgraded && !self.folder.is_empty(),
             _ => false,
         }
@@ -195,7 +192,7 @@ fn request(data: &[u8]) -> Result<Request> {
     // or an identifier used for authorization. Older clients send an empty id.
     let valid_id = if matches!(
         cmd.op.as_str(),
-        "files" | "touch" | "peek" | "pulse" | "display-off" | "awake-on" | "awake-off"
+        "files" | "pulse" | "display-off" | "awake-on" | "awake-off"
     ) {
         cmd.id.len() <= 60000
             && (cmd.op == "files" || cmd.id.len() <= 4096)
@@ -360,11 +357,10 @@ pub fn run(c: &mut Config, h: &impl Host, power: &mut Power) -> Result<()> {
                 }
                 h.status()
             }
-            "files" | "pulse" | "touch" | "peek" | "display-off" | "awake-on" | "awake-off" => {
-                let mut id: Value = serde_json::from_str(&cmd.id)?;
-                id["session"] = json!(session);
+            "files" | "pulse" | "display-off" | "awake-on" | "awake-off" => {
+                let id: Value = serde_json::from_str(&cmd.id)?;
                 let mut answer = if c.features.allows(op, c.upgraded) {
-                    h.action(op,&id.to_string()).map(|r|r.0).unwrap_or_else(|_|json!({"error":"Action unavailable. Check the Windows session and permissions."}))
+                    h.action(op,&cmd.id).map(|r|r.0).unwrap_or_else(|_|json!({"error":"Action unavailable. Check the Windows session and permissions."}))
                 } else {
                     json!({"error":"Disabled on PC"})
                 };
@@ -552,14 +548,34 @@ mod tests {
         for op in ["files", "touch", "peek", "pulse", "unknown"] {
             assert!(!c.features.allows(op, true))
         }
-        c.features.touch = true;
         c.features.folder = "sample".into();
         c.features.awake = true;
-        assert!(!c.features.allows("touch", false));
         assert!(!c.features.allows("files", false));
-        assert!(c.features.allows("peek", true));
+        assert!(c.features.allows("files", true));
         c.invite();
         assert!(c.features == Features::default());
+    }
+    #[test]
+    fn upgrade_preserves_pairing_and_discards_retired_permissions() {
+        let mut old = Config::new();
+        old.auth = key();
+        old.upgraded = true;
+        let mut encoded = serde_json::to_value(&old).unwrap();
+        encoded["features"] = json!({"touch":true,"guardian":true,"pulse":true,"awake":true,"folder":"Inbox","volumes":[["D:",42]]});
+        let upgraded: Config = serde_json::from_value(encoded).unwrap();
+        assert_eq!(old.auth, upgraded.auth);
+        assert_eq!(old.pc, upgraded.pc);
+        assert!(upgraded.upgraded && upgraded.features.awake && upgraded.features.pulse);
+        assert_eq!(upgraded.features.volumes, vec![("D:".to_owned(), 42)]);
+        assert!(upgraded.features.allows("files", true));
+        let current = serde_json::to_value(&upgraded.features).unwrap();
+        for op in ["touch", "peek", "guardian"] {
+            assert!(current.get(op).is_none());
+            assert!(!upgraded.features.allows(op, true));
+            let command =
+                json!({"op":op,"time":now(),"id":json!({"seq":1,"kind":"begin"}).to_string()});
+            assert!(request(&serde_json::to_vec(&command).unwrap()).is_err());
+        }
     }
     #[test]
     #[ignore = "requires local relay"]
@@ -597,7 +613,6 @@ mod tests {
                     "pulse" => (json!({"cpu":15}), vec![]),
                     "files" => {
                         let obj: Value = serde_json::from_str(id)?;
-                        assert!(obj["session"].as_str().is_some_and(|s| s.len() == 64));
                         (json!({"size":obj["data"].as_str().unwrap().len()}), vec![])
                     }
                     "select" if self.config.borrow_mut().select(&devices, id) => {

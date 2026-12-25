@@ -10,7 +10,7 @@ Use a test PC with saved work. Stop at any unexpected result.
 
 Allow additional time for sleep/resume, network changes, reboot before sign-in, refusal, force warning, upgrade and removal. Only test a real power request on a disposable PC with everyone signed out or prepared for interruption.
 
-## Extended checks before relying on the candidate
+## Extended checks before relying on the release
 
 - Check the setup and management windows at 100%, 125%, 150% and 200% scaling, including moving between monitors. Check the sharpness of the logo, keyboard focus, connected and paused indicators, local Camera access switch and the QR code.
 - Switch both systems between light and dark themes. Check that device names update after connecting and the Android lock screen hides the PC name. Try large text, TalkBack and reduced motion. Release each power row early, interrupt it by backgrounding the app and confirm no request is sent. Check that a completed hold opens a dialog. Cancel and confirm the PC stays on.
@@ -29,7 +29,6 @@ Record pass, fail or pending with versions and conditions. Keep identifying deta
 
 - Upgrade a dedicated V3 installation in place. Confirm legacy functions, same signer, retained pairing and optional relay upgrade. Verify the intended Worker identity first. Do not test on unrelated deployments.
 - Enable Drop with a scratch directory. Check denial outside the grant, duplicate names, path traversal, links, hidden entries, low space, empty files and interrupted transfer. Compare independent SHA-256 digests both ways. Check locked owner, switched user and signed-out behavior. Disable midway and confirm no new access.
-- Test Touch approval, refusal, cancellation, Escape, user switch, lock during drag, elevated prompts, multiple displays and rapid network loss. Verify no delayed text replay or stuck button. Inspect the banner and Peek release. Measure input latency over mobile data.
 - Compare Pulse with Windows tools. Record CPU, memory, battery and traffic on matched V3 and V4 machines when idle, active and after leaving each page. Verify silent disabled modes.
 - Check Never sleep across restarts and phone disconnects, user sleep, battery protections and restoration. Verify display wake with local input.
-- With a dedicated test account and failure auditing enabled, compare Guardian events with Event Viewer, including offline delivery, disabling and re-pairing. Avoid triggering account lockout. Confirm no success notifications and no camera operation on a locked desktop.
+- Upgrade from 4.0.0 with prior options enabled. Confirm the retired controls are absent, the old local journal is gone, and the existing phone still connects. Confirm Drop, Pulse, camera consent and Never sleep retain their settings.

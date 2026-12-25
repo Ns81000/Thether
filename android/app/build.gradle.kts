@@ -10,8 +10,8 @@ android {
         applicationId = "io.tether.remote"
         minSdk = 30
         targetSdk = 36
-        versionCode = 5
-        versionName = "4.0.0"
+        versionCode = 6
+        versionName = "4.0.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     testOptions { unitTests.isIncludeAndroidResources = true }

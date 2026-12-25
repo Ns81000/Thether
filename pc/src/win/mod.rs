@@ -28,8 +28,6 @@ mod cloud;
 mod dropbox;
 mod ipc;
 mod pulse;
-mod system;
-mod touch;
 mod ui;
 const NAME: &str = "TetherPC";
 fn w(s: &str) -> Vec<u16> {
@@ -154,11 +152,11 @@ impl Host for Pc {
         unsafe {
             let mut info = SYSTEM_POWER_STATUS::default();
             let locked = ipc::locked();
-            let mut v = json!({"protocol":4,"pulse":self.features.pulse,"touch":self.upgraded && self.features.touch,"files":self.upgraded && !self.features.folder.is_empty(),"guardian":self.features.guardian,"computer":device_name(),"locked":locked,"uptime":GetTickCount64()/1000,"camera":self.camera,"interactive":locked!=Some(true) && ipc::available(&self.owner)});
+            let mut v = json!({"protocol":4,"pulse":self.features.pulse,"files":self.upgraded && !self.features.folder.is_empty(),"computer":device_name(),"locked":locked,"uptime":GetTickCount64()/1000,"camera":self.camera,"interactive":locked!=Some(true) && ipc::available(&self.owner)});
             if self.features.pulse {
                 self.meter.borrow_mut().expire()
             }
-            system::report(&mut v);
+            v["awake"] = json!(AWAKE.load(SeqCst));
             if GetSystemPowerStatus(&mut info) != 0
                 && info.BatteryFlag != 255
                 && info.BatteryFlag & 128 == 0
@@ -311,6 +309,17 @@ impl Host for Pc {
     }
 }
 define_windows_service!(entry, service);
+// Execution state belongs to this service thread and survives a relay reconnect.
+static AWAKE: AtomicBool = AtomicBool::new(false);
+fn keep_awake(on: bool) {
+    if on != AWAKE.load(SeqCst)
+        && unsafe {
+            SetThreadExecutionState(ES_CONTINUOUS | if on { ES_SYSTEM_REQUIRED } else { 0 })
+        } != 0
+    {
+        AWAKE.store(on, SeqCst);
+    }
+}
 fn service(_: Vec<std::ffi::OsString>) {
     let Ok(handle) = service_control_handler::register(NAME, |event| match event {
         ServiceControl::Stop => {
@@ -345,17 +354,16 @@ fn service(_: Vec<std::ffi::OsString>) {
         NotifyIpInterfaceChange(0, Some(changed), null(), false, &mut notification);
     }
     let worker = thread::spawn(worker);
-    let mut settings = system::Settings::default();
     while !STOP.load(SeqCst) {
         if let Ok(c) = read() {
-            settings.update(Some(&c));
+            keep_awake(c.until == 0 && !c.auth.is_empty() && c.features.awake);
         }
         if worker.is_finished() {
             std::process::exit(1)
         }
         thread::sleep(Duration::from_secs(1))
     }
-    settings.update(None);
+    keep_awake(false);
     status.current_state = ServiceState::Stopped;
     status.controls_accepted = ServiceControlAccept::empty();
     let _ = handle.set_service_status(status);

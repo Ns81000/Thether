@@ -179,13 +179,7 @@ pub fn request(
             return Err("timeout".into());
         }
         if count == 0 {
-            thread::sleep(Duration::from_millis(
-                if matches!(op, "files" | "touch" | "peek") {
-                    2
-                } else {
-                    30
-                },
-            ));
+            thread::sleep(Duration::from_millis(if op == "files" { 2 } else { 30 }));
             continue;
         }
         let mut buf = [0; 16384];
@@ -337,31 +331,20 @@ fn respond(file: &mut File) -> Result<()> {
         )
     } else if !unlocked() {
         (json!({"error":"Unlock Windows first"}), vec![])
-    } else if matches!(op, "touch" | "peek") {
-        (
-            touch::execute(op, id).unwrap_or_else(
-                |_| json!({"error":"Control stopped. Check approval and unlock Windows."}),
-            ),
-            vec![],
-        )
     } else if op == "display-off" {
-        if touch::active() {
-            (json!({"error":"Stop Touch first"}), vec![])
-        } else {
-            let mut r = 0;
-            check(unsafe {
-                SendMessageTimeoutW(
-                    HWND_BROADCAST,
-                    WM_SYSCOMMAND,
-                    SC_MONITORPOWER as usize,
-                    2,
-                    SMTO_ABORTIFHUNG,
-                    500,
-                    &mut r,
-                ) as i32
-            })?;
-            (json!({"accepted":true}), vec![])
-        }
+        let mut r = 0;
+        check(unsafe {
+            SendMessageTimeoutW(
+                HWND_BROADCAST,
+                WM_SYSCOMMAND,
+                SC_MONITORPOWER as usize,
+                2,
+                SMTO_ABORTIFHUNG,
+                500,
+                &mut r,
+            ) as i32
+        })?;
+        (json!({"accepted":true}), vec![])
     } else if op == "ready" {
         (json!({"unlocked":true}), vec![])
     } else if op == "lock" {

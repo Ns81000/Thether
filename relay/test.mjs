@@ -51,7 +51,7 @@ test("PC replacement revokes the old route, disconnects the phone and drops offl
  next.close()
 })
 
-test("upgraded pair supports bounded file and touch bursts",async t=>{
+test("upgraded pair supports bounded file and status bursts",async t=>{
  const {mf,url}=await start()
  t.after(()=>mf.dispose())
  const pc=new WebSocket(url+'/pc',{headers:{Authorization:'Bearer '+'a'.repeat(64),'X-Phone':digest('b'.repeat(64)),'X-Tether':'4'}})

@@ -1,6 +1,12 @@
 # Changelog
 
-## 4.0.0 · validation candidate
+## 4.0.1 · stable
+
+- Kept Home, Drop and Pulse. Removed Touch, keyboard control, Peek and Guardian, including the Windows input and event-monitoring code.
+- Preserved existing pairing, relay and active feature settings on upgrade. The Windows installer removes the retired sign-in journal.
+- Added tests for obsolete permissions, upgrade cleanup and Android navigation.
+
+## 4.0.0 · withdrawn preview
 
 - Added opt-in Drop, Pulse, Touch with text and Peek, and Guardian failure timestamps.
 - Added continuous system availability and a separate display power request.

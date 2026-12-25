@@ -1,6 +1,6 @@
 # Verification and limits
 
-The 4.0.0 candidate uses synthetic devices in automation. The following checks exercise different parts of the product.
+Tether 4.0.1 uses synthetic devices in automation. The following checks exercise different parts of the product.
 
 | Check | Evidence and limits |
 | --- | --- |
@@ -12,7 +12,7 @@ The 4.0.0 candidate uses synthetic devices in automation. The following checks e
 
 ## V4 checks
 
-The local encrypted integration test covers a denied Touch request, independent Pulse reply correlation and a 56,000-character file payload. The relay exercises legacy limits and an upgraded burst. These are synthetic messages. Windows-native tests cover an ordered upload, repeated chunk, checksum failure, no overwrite, private journal protection and rejected paths. The Android render tests use synthetic grants and device state. Real desktop control, relay upgrade in place, phone file pickers, incident delivery, protected desktop transitions and throughput need physical testing.
+The local encrypted integration test covers independent Pulse reply correlation and a 56,000-character file payload. The relay exercises legacy limits and an upgraded burst. These are synthetic messages. Windows-native tests cover an ordered upload, repeated chunk, checksum failure, no overwrite, and rejected paths. The Android render tests use synthetic grants and device state. Migration tests exercise retired permissions, pairing retention and refusal of obsolete control messages. The hosted installer test places a synthetic journal in the private directory and checks removal on upgrade. Real relay upgrades, file pickers, protected desktop transitions and throughput need physical testing.
 
 ## Measurements
 

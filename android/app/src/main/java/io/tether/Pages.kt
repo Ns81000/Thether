@@ -1,10 +1,7 @@
 package io.tether
 
-import android.graphics.Bitmap
-import android.util.Base64
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
-import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -13,14 +10,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
-import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
-import androidx.lifecycle.lifecycleScope
-import java.nio.ByteBuffer
-import java.text.DateFormat
-import java.util.Date
 import java.util.Locale
 import kotlin.math.*
 import kotlinx.coroutines.*
@@ -120,40 +112,6 @@ internal fun MainActivity.QuickTools() {
             Modifier.weight(1f).fillMaxHeight().heightIn(min = 50.dp),
         )
     }
-    if (tools.guardEnabled) {
-        val t = tools.failures.firstOrNull() ?: 0L
-        var expanded by remember { mutableStateOf(false) }
-        if (expanded && online)
-            AlertDialog(
-                onDismissRequest = { expanded = false },
-                title = { Text("Guardian") },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Hint(
-                            "Latest failed local sign-ins or unlocks recorded by Windows. No photos or passwords."
-                        )
-                        for (stamp in tools.failures) Text(
-                            DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.MEDIUM)
-                                .format(Date(stamp * 1000))
-                        )
-                    }
-                },
-                confirmButton = { TextButton({ expanded = false }) { Text("Close") } },
-            )
-        Text(
-            when {
-                tools.guardError -> "Guardian unavailable · Check Windows auditing"
-                t > 0 ->
-                    "Guardian · Failed sign-in " +
-                        DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
-                            .format(Date(t * 1000))
-                else -> "Guardian · Watching for failed sign-ins"
-            },
-            Modifier.clickable(enabled = online) { expanded = true }.padding(top = 12.dp),
-            color = if (t > 0 || tools.guardError) ink.error else ink.onSurfaceVariant,
-            fontSize = 13.sp,
-        )
-    }
 }
 
 @Composable
@@ -166,11 +124,9 @@ internal fun MainActivity.Pages(height: Dp, scroll: ScrollState) {
     val pager = rememberPagerState { pages.size }
     val scope = rememberCoroutineScope()
     val activePage = pages.getOrNull(pager.settledPage)
-    var controlling by remember { mutableStateOf(false) }
     LaunchedEffect(activePage) {
         scroll.scrollTo(0)
         if (activePage != "Files") tools.leaveFiles()
-        if (activePage != "Touch") controlling = false
     }
     BackHandler(pager.currentPage != 0) { scope.launch { pager.animateScrollToPage(0) } }
     Row(wide.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -195,7 +151,6 @@ internal fun MainActivity.Pages(height: Dp, scroll: ScrollState) {
     HorizontalPager(
         pager,
         modifier = wide,
-        userScrollEnabled = !controlling,
         verticalAlignment = Alignment.Top,
         key = { pages[it] },
     ) { idx ->
@@ -204,7 +159,6 @@ internal fun MainActivity.Pages(height: Dp, scroll: ScrollState) {
             "Home" -> Column(wide) { Dashboard(height - 48.dp) }
             "Files" -> Files()
             "Pulse" -> Pulse(activePage == name && online)
-            "Touch" -> Touch(activePage == name && online && interactive) { controlling = it }
         }
     }
 }
@@ -413,291 +367,5 @@ private fun MainActivity.Pulse(live: Boolean) {
                     }
                 }
         }
-    }
-}
-
-// Only coalesce adjacent motion. Never merge a click, drag boundary or text event.
-internal class Movement {
-    var x = 0f
-    var y = 0f
-    var wheel = 0f
-
-    fun take(): JSONObject? {
-        val dx = x.toInt()
-        val dy = y.toInt()
-        val scroll = wheel.toInt()
-        if (dx != 0 || dy != 0) {
-            x -= dx
-            y -= dy
-            return args("move").put("x", dx).put("y", dy)
-        }
-        if (scroll != 0) {
-            wheel -= scroll
-            return args("wheel").put("y", scroll)
-        }
-        return null
-    }
-}
-
-@Composable
-private fun MainActivity.Touch(available: Boolean, onSession: (Boolean) -> Unit) {
-    var live by remember { mutableStateOf(false) }
-    var prompt by remember { mutableStateOf(false) }
-    var held by remember { mutableStateOf(false) }
-    var keyboard by remember { mutableStateOf(false) }
-    var text by remember { mutableStateOf("") }
-    var message by remember { mutableStateOf("") }
-    var crop by remember { mutableStateOf<Bitmap?>(null) }
-    val scope = rememberCoroutineScope()
-    val movement = remember(live) { Movement() }
-    var inflight by remember { mutableIntStateOf(0) }
-    var sensitivity by remember { mutableFloatStateOf(1f) }
-    val room = tools
-    fun stop() {
-        if (live && online)
-            this@Touch.lifecycleScope.launch { runCatching { room.request("touch", args("stop")) } }
-        live = false
-        held = false
-        crop = null
-        keyboard = false
-        text = ""
-        onSession(false)
-    }
-    fun emit(body: JSONObject) {
-        if (!live || !available) return
-        if (inflight >= 12) {
-            stop()
-            message = "Connection too slow. Request control again."
-            return
-        }
-        inflight++
-        scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            try {
-                room.request("touch", body)
-            } catch (e: Exception) {
-                if (isActive && live) {
-                    message = "Touch stopped. Approve a new session on the PC."
-                    stop()
-                }
-            } finally {
-                inflight--
-            }
-        }
-    }
-    fun action(kind: String) {
-        movement.take()?.let { emit(it) }
-        emit(args(kind))
-    }
-    DisposableEffect(available) {
-        onDispose {
-            stop()
-            room.touchPrompt = false
-        }
-    }
-    LaunchedEffect(live) {
-        if (!live) return@LaunchedEffect
-        launch {
-            while (isActive) {
-                delay(1800)
-                if (inflight < 5) emit(args("keep"))
-            }
-        }
-        while (isActive) {
-            delay(25)
-            if (inflight < 5) movement.take()?.let { emit(it) }
-        }
-    }
-    LaunchedEffect(held, live) {
-        if (!held || !live) {
-            crop = null
-            return@LaunchedEffect
-        }
-        try {
-            while (isActive) {
-                val bytes = Base64.decode(room.request("peek").getString("crop"), Base64.NO_WRAP)
-                require(bytes.size == 32000)
-                crop =
-                    Bitmap.createBitmap(160, 100, Bitmap.Config.RGB_565).apply {
-                        copyPixelsFromBuffer(ByteBuffer.wrap(bytes))
-                    }
-                delay(140)
-            }
-        } catch (e: Exception) {
-            if (isActive) {
-                held = false
-                message = "Preview unavailable."
-            }
-        }
-    }
-    Sheet {
-        Row(
-            wide,
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Title("Touch")
-            if (live) TextButton({ stop() }) { Text("Stop") }
-        }
-        if (!live) {
-            Hint(
-                if (!available) "Unlock the PC to use Touch."
-                else
-                    "Approve on the PC to use the trackpad, keyboard and preview. Press Esc on the PC to stop."
-            )
-            Action(
-                if (prompt) "Approve on Windows…" else "Request control",
-                {
-                    prompt = true
-                    room.touchPrompt = true
-                    scope.launch {
-                        try {
-                            val r = room.request("touch", args("begin"))
-                            if (r.optBoolean("ready") && available) {
-                                live = true
-                                message = ""
-                                onSession(true)
-                            }
-                        } catch (e: Exception) {
-                            message = "Request declined or timed out."
-                        } finally {
-                            prompt = false
-                            room.touchPrompt = false
-                        }
-                    }
-                },
-                available && !prompt,
-                true,
-            )
-        } else {
-            Hint("Tap to click · Two fingers to scroll · Hold to drag")
-            val padColor = ink.primary
-            Box(
-                wide
-                    .height(230.dp)
-                    .background(ink.secondaryContainer.copy(.36f), shape)
-                    .pointerInput(live, sensitivity) {
-                        awaitEachGesture {
-                            val first = awaitFirstDown(requireUnconsumed = false)
-                            first.consume()
-                            var moved = false
-                            var drag = false
-                            var multi = false
-                            var offset = Offset.Zero
-                            try {
-                                while (true) {
-                                    val event =
-                                        withTimeoutOrNull(
-                                            if (!moved && !multi && !drag) 430L else 15000L
-                                        ) {
-                                            awaitPointerEvent()
-                                        }
-                                    if (event == null) {
-                                        if (!moved && !multi && !drag) {
-                                            drag = true
-                                            action("drag")
-                                            continue
-                                        }
-                                        break
-                                    }
-                                    val fingers = event.changes.filter { it.pressed }
-                                    if (fingers.isEmpty()) {
-                                        if (!moved && !drag) action(if (multi) "right" else "left")
-                                        break
-                                    }
-                                    if (fingers.size > 1) multi = true
-                                    val delta = event.calculatePan()
-                                    offset += delta
-                                    if (offset.getDistance() > viewConfiguration.touchSlop * .6f)
-                                        moved = true
-                                    if (moved || drag) {
-                                        if (multi) {
-                                            if (fingers.size > 1) movement.wheel += delta.y * 1.3f
-                                        } else {
-                                            movement.x += delta.x * sensitivity
-                                            movement.y += delta.y * sensitivity
-                                        }
-                                    }
-                                    event.changes.forEach { it.consume() }
-                                }
-                            } finally {
-                                if (drag) action("up")
-                            }
-                        }
-                    }
-            ) {
-                Canvas(Modifier.fillMaxSize()) {
-                    for (i in 1..12) for (j in 1..7) drawCircle(
-                        padColor.copy(.22f),
-                        1.dp.toPx(),
-                        Offset(i * size.width / 13, j * size.height / 8),
-                    )
-                }
-                val pic = crop
-                if (pic != null && held) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Image(pic.asImageBitmap(), "Area around PC cursor", Modifier.fillMaxHeight())
-                        Canvas(Modifier.size(14.dp)) {
-                            drawCircle(
-                                Color.White,
-                                style = androidx.compose.ui.graphics.drawscope.Stroke(5f),
-                            )
-                            drawCircle(
-                                Color.Black,
-                                style = androidx.compose.ui.graphics.drawscope.Stroke(2f),
-                            )
-                        }
-                    }
-                }
-            }
-            Row(wide, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Action("Left", { action("left") }, modifier = Modifier.weight(1f))
-                Action("Right", { action("right") }, modifier = Modifier.weight(1f))
-            }
-            Row(wide, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Action("Keyboard", { keyboard = !keyboard }, modifier = Modifier.weight(1f))
-                Box(
-                    Modifier.weight(1f)
-                        .height(50.dp)
-                        .background(ink.secondaryContainer, shape)
-                        .pointerInput(live) {
-                            detectTapGestures(
-                                onPress = {
-                                    held = true
-                                    try {
-                                        tryAwaitRelease()
-                                    } finally {
-                                        held = false
-                                        crop = null
-                                    }
-                                }
-                            )
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text("Hold to peek", color = ink.primary)
-                }
-            }
-            if (keyboard) {
-                OutlinedTextField(
-                    text,
-                    { if (it.toByteArray().size <= 512 && !it.any(Char::isISOControl)) text = it },
-                    wide,
-                    singleLine = true,
-                    label = { Text("Text for focused PC window") },
-                )
-                Action(
-                    "Type on PC",
-                    {
-                        emit(args("text").put("text", text))
-                        text = ""
-                    },
-                    text.isNotEmpty(),
-                    true,
-                )
-            }
-            Hint("Pointer speed")
-            Slider(sensitivity, { sensitivity = it }, valueRange = .3f..2.2f)
-        }
-        if (message.isNotEmpty()) Hint(message)
     }
 }
