@@ -337,11 +337,6 @@ const featureCopy = [
   ['Keep your PC awake.', 'Start a long download, then turn on Never sleep from your phone. You can switch the display off separately or lock the PC with one tap.'],
 ];
 let feature = 0;
-const signalLines = Array.from({ length: 26 }, () => {
-  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  $('.signal g').append(path);
-  return path;
-});
 function paintFeature() {
   showImage($('#feature-preview img'), latest, featureScreens[feature]);
   if (!navigator.connection?.saveData) {
@@ -353,16 +348,6 @@ function chooseFeature(index) {
   featureButtons.forEach((b, i) => b.setAttribute('aria-pressed', String(i === feature)));
   $('#feature-title').textContent = featureCopy[feature][0];
   $('#feature-copy p').textContent = featureCopy[feature][1];
-  signalLines.forEach((path, n) => {
-    const t = n / (signalLines.length - 1);
-    const y = 160 * t;
-    const shapes = [
-      `M-2 ${390 + y} C135 ${430 - y} 156 ${90 + y} 300 316 S485 ${110 + y} 602 ${120 - y}`,
-      `M-2 ${280 + y / 2} Q45 ${285 + y / 3} 64 ${175 + y / 2} T132 ${325 + y} L295 270 L430 330 Q454 ${330 + y / 3} 495 ${145 + y / 2} T602 ${270 + y / 2}`,
-      `M-2 ${185 + y} C125 ${40 + y} 114 ${375 + y} 332 294 S492 ${490 - y} 602 ${330 + y}`,
-    ];
-    path.setAttribute('d', shapes[feature]);
-  });
   paintFeature();
 }
 featureButtons.forEach((b, i) => {
