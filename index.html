@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta
       name="description"
-      content="Control your Windows PC from Android with Tether. Pair by QR code, use your own encrypted relay, and download every Tether release."
+      content="Access files, check performance and control your Windows PC from Android. Download Tether 4.0.1 and connect through your own encrypted relay."
     />
     <meta name="theme-color" content="#fafbff" />
     <script>
@@ -29,7 +29,7 @@
         link.rel = 'preload';
         link.as = 'image';
         link.fetchPriority = 'high';
-        link.href = 'assets/3.0.0/' + name + '.webp';
+        link.href = 'assets/4.0.1/' + name + '.webp';
         document.head.append(link);
       }
     </script>
@@ -38,8 +38,8 @@
     <link rel="icon" type="image/svg+xml" href="assets/app.svg" />
     <link rel="apple-touch-icon" href="assets/app.png" />
     <link rel="preload" href="assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="style.css?v=2" />
-    <script defer src="main.js?v=2"></script>
+    <link rel="stylesheet" href="style.css?v=401" />
+    <script defer src="main.js?v=401"></script>
   </head>
   <body>
     <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -125,7 +125,7 @@
       <div class="wrap nav">
         <a class="brand" href="#top" aria-label="Tether home"><span class="glyph"></span>Tether</a>
         <nav id="nav" aria-label="Main">
-          <a href="#overview">Overview</a><a href="#setup">Setup</a><a href="#releases">Releases</a>
+          <a href="#overview">Overview</a><a href="#explore">Features</a><a href="#setup">Setup</a><a href="#releases">Releases</a>
           <a href="https://github.com/Ns81000/Thether"
             >GitHub <svg><use href="#ext" /></svg
           ></a>
@@ -134,7 +134,7 @@
           <button class="circle" id="theme" aria-label="Switch to dark theme">
             <svg><use href="#moon" /></svg>
           </button>
-          <a class="button small" href="#v3.0.0"
+          <a class="button small" href="#v4.0.1"
             >Download <svg><use href="#down" /></svg
           ></a>
           <button
@@ -164,11 +164,11 @@
         </svg>
         <div class="wrap stage">
           <div class="intro">
-            <a class="version" href="#v3.0.0"
-              ><i></i>Tether 3.0.0 <span>What’s new</span><svg><use href="#arrow" /></svg
+            <a class="version" href="#explore"
+              ><i></i>Tether 4.0.1 <span>What’s new</span><svg><use href="#arrow" /></svg
             ></a>
             <h1 id="headline">Your PC,<br /><em>within reach.</em></h1>
-            <p>Check, lock or restart your Windows PC from your Android phone, wherever you are.</p>
+            <p>Get a file, check performance or lock your Windows PC from your Android phone.</p>
           </div>
           <div class="devices" aria-label="Tether app previews">
             <button class="pc" aria-label="Enlarge Windows screenshot">
@@ -201,22 +201,52 @@
             <div class="actions">
               <a
                 class="button"
-                href="https://github.com/Ns81000/Thether/releases/download/v3.0.0/Tether-Setup.exe"
+                href="https://github.com/Ns81000/Thether/releases/download/v4.0.1/Tether-Setup.exe"
                 ><svg><use href="#win" /></svg>Windows <span>11</span></a
               >
               <a
                 class="button outline"
-                href="https://github.com/Ns81000/Thether/releases/download/v3.0.0/Tether.apk"
+                href="https://github.com/Ns81000/Thether/releases/download/v4.0.1/Tether.apk"
                 ><svg><use href="#droid" /></svg>Android <span>APK</span></a
               >
             </div>
             <div class="meta">
               Windows 11 x64 · Android 11+
-              <a href="#v3.0.0"
+              <a href="#v4.0.1"
                 >All files <svg><use href="#arrow" /></svg
               ></a>
             </div>
           </div>
+        </div>
+      </section>
+      <section id="explore" class="wrap section" aria-labelledby="feature-title">
+        <div class="explore-copy">
+          <div class="eyebrow">New in Tether 4</div>
+          <div class="switcher" role="group" aria-label="Preview a feature">
+            <button type="button" aria-pressed="true">
+              <svg viewBox="0 0 24 24"><path d="M3 18V6a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M3 10h18"/></svg>Drop
+            </button>
+            <button type="button" aria-pressed="false">
+              <svg viewBox="0 0 24 24"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>Pulse
+            </button>
+            <button type="button" aria-pressed="false">
+              <svg viewBox="0 0 24 24"><path d="M3 10 12 3l9 7v10H3Z"/><path d="M9 20v-7h6v7"/></svg>Home
+            </button>
+          </div>
+          <div id="feature-copy" aria-live="polite" aria-atomic="true">
+            <h2 id="feature-title">Left a file at home?</h2>
+            <p>Open Files, unlock with your phone and download from a folder you approved on Windows. Send a file back to the inbox you chose.</p>
+          </div>
+          <a class="link" href="https://github.com/Ns81000/Thether/blob/v4.0.1/docs/Tools.md">How the tools work <svg><use href="#ext"/></svg></a>
+        </div>
+        <div class="feature-stage">
+          <svg class="signal" viewBox="0 0 600 600" aria-hidden="true" preserveAspectRatio="none">
+            <g stroke="currentColor" stroke-width="1" fill="none"></g>
+          </svg>
+          <button id="feature-preview" aria-label="Enlarge feature screenshot">
+            <img width="860" height="1840" alt="Tether Drop file browser" />
+            <svg aria-hidden="true"><use href="#expand"/></svg>
+          </button>
         </div>
       </section>
       <section id="setup" class="wrap section">
@@ -225,7 +255,7 @@
             <div class="eyebrow">Setup</div>
             <h2>Connect your devices.</h2>
           </div>
-          <a class="link" href="https://github.com/Ns81000/Thether/blob/v3.0.0/docs/Start.md"
+          <a class="link" href="https://github.com/Ns81000/Thether/blob/v4.0.1/docs/Start.md"
             >Illustrated setup guide <svg><use href="#ext" /></svg
           ></a>
         </div>
@@ -261,18 +291,19 @@
             </svg>
           </button>
         </div>
+        <p class="upgrade"><strong>Already paired?</strong> Update Windows first, restart, then install the Android update. To use Drop with a relay from V1–V3, choose <strong>Settings → Upgrade relay</strong> on Windows. Use a temporary token and revoke it afterward.</p>
         <div class="notice">
           <svg><use href="#check" /></svg>
           <p>
             Verify
-            <a href="https://github.com/Ns81000/Thether/releases/download/v3.0.0/SHA256SUMS"
+            <a href="https://github.com/Ns81000/Thether/releases/download/v4.0.1/SHA256SUMS"
               >checksums</a
             >
             before installation. Windows installers are unsigned. Android APKs are signed and require
             sideloading. Read the
-            <a href="https://github.com/Ns81000/Thether/blob/v3.0.0/docs/Security.md">security notes</a>
+            <a href="https://github.com/Ns81000/Thether/blob/v4.0.1/docs/Security.md">security notes</a>
             and
-            <a href="https://github.com/Ns81000/Thether/blob/v3.0.0/docs/Acceptance.md"
+            <a href="https://github.com/Ns81000/Thether/blob/v4.0.1/docs/Acceptance.md"
               >physical test checklist</a
             >.
           </p>
@@ -283,7 +314,7 @@
           <div class="heading">
             <div>
               <div class="eyebrow">Release archive</div>
-              <h2>Every version of Tether.</h2>
+              <h2>Tether releases.</h2>
             </div>
             <a class="link" href="https://github.com/Ns81000/Thether/releases"
               >GitHub releases <svg><use href="#ext" /></svg
@@ -304,7 +335,8 @@
           </div>
           <noscript
             ><p>
-              Download <a href="https://github.com/Ns81000/Thether/releases/tag/v3.0.0">3.0.0</a>,
+              Download <a href="https://github.com/Ns81000/Thether/releases/tag/v4.0.1">4.0.1</a>,
+              <a href="https://github.com/Ns81000/Thether/releases/tag/v3.0.0">3.0.0</a>,
               <a href="https://github.com/Ns81000/Thether/releases/tag/v2.1.0">2.1.0</a>,
               <a href="https://github.com/Ns81000/Thether/releases/tag/v2.0.0">2.0.0</a> or
               <a href="https://github.com/Ns81000/Thether/releases/tag/v1.0.0">1.0.0</a>.

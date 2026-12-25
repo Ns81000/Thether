@@ -1,9 +1,14 @@
 'use strict';
 const $ = (selector) => document.querySelector(selector);
 const repo = 'https://github.com/Ns81000/Thether';
-const latest = '3.0.0';
+const latest = '4.0.1';
 const icon = (id) => '<svg aria-hidden="true"><use href="#' + id + '"/></svg>';
 const releases = [
+  [
+    latest,
+    'Files and performance, from your phone',
+    'Transfer files with Drop, check resource use with Pulse and keep your PC awake from Home. Enable optional pages on Windows. This stable release replaces the 4.0.0 preview.',
+  ],
   [
     '3.0.0',
     'One design across devices',
@@ -33,25 +38,28 @@ const screens = [
   ['setup', 'Windows · Relay setup'],
   ['manage', 'Windows · Pairing'],
   ['connected', 'Windows · Connected'],
+  ['files', 'Android · Tether Drop'],
+  ['browse', 'Android · Files'],
+  ['pulse', 'Android · Pulse'],
 ];
-const countFor = (v) => (v === latest || v === '2.1.0' ? 6 : 5);
+const countFor = (v) => v === latest ? screens.length : ['3.0.0', '2.1.0'].includes(v) ? 6 : 5;
 let version = latest;
 let dark = initialTheme === 'dark';
 let slide = 0;
 let zoomIndex = 0;
 let zoomVersion = latest;
 const dialog = $('dialog');
-const adapted = (v, i) => dark && v !== latest && i >= 3;
+const adapted = (v, i) => dark && v !== latest && v !== '3.0.0' && i >= 3;
 const caption = (v, i) => screens[i][1] + ' · ' + (i + 1) + '/' + countFor(v);
 function url(v, index, small = true) {
-  const needsSmall = small && index < 3 && v !== '1.0.0';
+  const needsSmall = small && (index < 3 || index >= 6) && v !== '1.0.0';
   const suffix = needsSmall ? (index === 0 && v === latest ? heroSize : '-small') : '';
   return `assets/${v}/${screens[index][0]}-${dark ? 'dark' : 'light'}${suffix}.webp`;
 }
 function describe(v, i) {
   return `Tether ${v} · ${screens[i][1]} · ${dark ? 'Dark' : 'Light'}${adapted(v, i) ? ' (site-only adaptation)' : ''}`;
 }
-// Hold the four dashboard nodes and a few adjacent previews. A reusable node
+// Hold the dashboard nodes and a few adjacent previews. A reusable node
 // can be attached synchronously even on phones with a slow disk cache.
 const previews = new Map();
 function prepared(v, i, priority = 'auto') {
@@ -120,6 +128,7 @@ function setTheme(night) {
   showImage($('.pc img'), latest, 5);
   showImage($('.phone img'), latest, 0);
   updateStep();
+  paintFeature();
   if ($('#preview img').hasAttribute('src')) updateGallery();
   if (dialog.open) lightStep(0);
   else $('#light-image').removeAttribute('src');
@@ -258,7 +267,7 @@ steps.forEach((el, idx) => {
 });
 $('#versions').innerHTML = releases
   .map(([v]) => {
-    const mark = v === latest ? 'current' : v === '1.0.0' ? 'classic' : 'wave';
+    const mark = v === latest || v === '3.0.0' ? 'current' : v === '1.0.0' ? 'classic' : 'wave';
     return `<a href="#v${v}" data-version="${v}"><svg class="version-icon" aria-hidden="true"><use href="#app-${mark}"/></svg>${v}</a>`;
   })
   .join('');
@@ -284,7 +293,7 @@ function release(selected) {
     else a.removeAttribute('aria-current');
   }
   $('#release-info').innerHTML = `
-    <div class="eyebrow">${v === latest ? 'Latest · ' : ''}Tether ${v}</div>
+    <div class="eyebrow">${v === latest ? 'Latest stable · ' : ''}Tether ${v}</div>
      <h3>${title}</h3><p>${changes}</p>
      <div class="files">${files
        .map(([id, name, file]) => '<a href="' + base + file + '">' + icon(id) + name + '</a>')
@@ -319,6 +328,55 @@ document.addEventListener('click', (e) => {
   )
     route();
 });
+// Keep the preview independent of the release gallery and reuse its image cache.
+const featureButtons = [...document.querySelectorAll('.switcher button')];
+const featureScreens = [7, 8, 0];
+const featureCopy = [
+  [$('#feature-title').textContent, $('#feature-copy p').textContent],
+  ['What’s using your PC?', 'See CPU and GPU activity, memory, storage and network speeds. Pulse samples while you’re looking and stops when you leave the page.'],
+  ['Keep your PC awake.', 'Start a long download, then turn on Never sleep from your phone. You can switch the display off separately or lock the PC with one tap.'],
+];
+let feature = 0;
+const signalLines = Array.from({ length: 26 }, () => {
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  $('.signal g').append(path);
+  return path;
+});
+function paintFeature() {
+  showImage($('#feature-preview img'), latest, featureScreens[feature]);
+  if (!navigator.connection?.saveData) {
+    for (const index of featureScreens) prepared(latest, index, 'low');
+  }
+}
+function chooseFeature(index) {
+  feature = (index + featureButtons.length) % featureButtons.length;
+  featureButtons.forEach((b, i) => b.setAttribute('aria-pressed', String(i === feature)));
+  $('#feature-title').textContent = featureCopy[feature][0];
+  $('#feature-copy p').textContent = featureCopy[feature][1];
+  signalLines.forEach((path, n) => {
+    const t = n / (signalLines.length - 1);
+    const y = 160 * t;
+    const shapes = [
+      `M-2 ${390 + y} C135 ${430 - y} 156 ${90 + y} 300 316 S485 ${110 + y} 602 ${120 - y}`,
+      `M-2 ${280 + y / 2} Q45 ${285 + y / 3} 64 ${175 + y / 2} T132 ${325 + y} L295 270 L430 330 Q454 ${330 + y / 3} 495 ${145 + y / 2} T602 ${270 + y / 2}`,
+      `M-2 ${185 + y} C125 ${40 + y} 114 ${375 + y} 332 294 S492 ${490 - y} 602 ${330 + y}`,
+    ];
+    path.setAttribute('d', shapes[feature]);
+  });
+  paintFeature();
+}
+featureButtons.forEach((b, i) => {
+  b.onclick = () => chooseFeature(i);
+  b.onkeydown = (e) => {
+    if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+    e.preventDefault();
+    chooseFeature(i + (e.key === 'ArrowRight' ? 1 : -1));
+    featureButtons[feature].focus();
+  };
+});
+$('#feature-preview').onclick = () => enlarge(latest, featureScreens[feature]);
+swipe($('.feature-stage'), (delta) => chooseFeature(feature + delta));
+chooseFeature(0);
 setTheme(initialTheme === 'dark');
 route();
 
